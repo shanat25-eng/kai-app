@@ -13,12 +13,12 @@ import { createContext, useContext, useState } from 'react'
 
 const FIXED_CLINICIAN = {
   id: 'clinician-1',
-  fullName: 'תמר',
+  fullName: 'קלינאית',
   role: 'קלינאית תקשורת',
 }
 
 const MVP_LOCAL_CREDENTIALS = {
-  email: 'tamar@kai.local',
+  email: 'demo@kai.local',
   password: 'kai-demo',
 }
 
