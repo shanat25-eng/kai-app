@@ -14,6 +14,12 @@ function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, localP
   const name = localPatientName || d.name || ''
   const title = DOCUMENT_TYPE_CONFIG[doc.documentType]?.label ?? 'מסמך קליני'
   const approvedDate = doc.approvedAt ? formatDate(doc.approvedAt) : formatDate(doc.createdAt)
+  const additionalSection = d.additionalDiagnoses
+    ? `<section class="section"><h2>אבחונים נוספים:</h2><div class="body">${escapeHtml(d.additionalDiagnoses).replace(/\n/g, '<br/>')}</div></section>`
+    : ''
+  const recommendationsSection = d.frameworkRecommendations
+    ? `<section class="section"><h2>המלצות למסגרת:</h2><div class="body">${escapeHtml(d.frameworkRecommendations).replace(/\n/g, '<br/>')}</div></section>`
+    : ''
   const sectionsHtml = (doc.sections ?? [])
     .map(
       (s) => `
@@ -140,10 +146,10 @@ function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, localP
             ? `${escapeHtml(d.hearingTestDate ?? '')} ${escapeHtml(d.hearingTestResult ?? '')}`.trim()
             : '_______________'}</td>
         </tr>
-        ${d.additionalDiagnoses ? `<tr><td colspan="2"><strong>אבחונים נוספים:</strong> ${escapeHtml(d.additionalDiagnoses)}</td></tr>` : ''}
-        ${d.frameworkRecommendations ? `<tr><td colspan="2"><strong>המלצות למסגרת:</strong> ${escapeHtml(d.frameworkRecommendations)}</td></tr>` : ''}
       </table>
     </div>
+    ${additionalSection}
+    ${recommendationsSection}
     ${sectionsHtml}
     <div class="signature">
       <div>בברכה,</div>
