@@ -47,10 +47,10 @@ CREATE POLICY clinicians_own_documents ON documents
   WITH CHECK (clinician_id = auth.uid());
 
 -- ── audit_log ───────────────────────────────────────────────
--- clinician_id already exists; just enable RLS.
+-- clinician_id already exists as TEXT, so cast auth.uid() to match.
 ALTER TABLE audit_log ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS clinicians_own_audit_log ON audit_log;
 CREATE POLICY clinicians_own_audit_log ON audit_log
-  USING  (clinician_id = auth.uid())
-  WITH CHECK (clinician_id = auth.uid());
+  USING  (clinician_id = auth.uid()::text)
+  WITH CHECK (clinician_id = auth.uid()::text);
