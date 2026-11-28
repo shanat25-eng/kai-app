@@ -14,20 +14,40 @@ function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, localP
   const name = localPatientName || d.name || ''
   const title = DOCUMENT_TYPE_CONFIG[doc.documentType]?.label ?? 'מסמך קליני'
   const approvedDate = doc.approvedAt ? formatDate(doc.approvedAt) : formatDate(doc.createdAt)
-  const additionalSection = d.additionalDiagnoses
-    ? `<section class="section"><h2>אבחונים נוספים:</h2><div class="body">${escapeHtml(d.additionalDiagnoses).replace(/\n/g, '<br/>')}</div></section>`
-    : ''
-  const recommendationsSection = d.frameworkRecommendations
-    ? `<section class="section"><h2>המלצות למסגרת:</h2><div class="body">${escapeHtml(d.frameworkRecommendations).replace(/\n/g, '<br/>')}</div></section>`
-    : ''
+
+  const hearingStr = [d.hearingTestDate, d.hearingTestResult].filter(Boolean).join(' ') || null
+
+  function infoLine(label, value) {
+    if (!value) return ''
+    return `<tr><td class="il"><strong>${label}:</strong></td><td class="iv">${escapeHtml(value)}</td></tr>`
+  }
+
+  const infoRows = [
+    infoLine('שם המטופל/ת', name),
+    infoLine('ת.ז.', d.idNumber),
+    infoLine('תאריך לידה', d.birthDate),
+    infoLine('קופת חולים', d.healthFund),
+    infoLine('קבוצת גיל', patient?.ageRange),
+    infoLine('תחום טיפול', patient?.treatmentArea),
+    infoLine('שמות הורים', d.parentNames),
+    infoLine('גורם מפנה', d.referralSource),
+    infoLine('כתובת', d.address),
+    infoLine('סוג מסגרת', d.frameworkType),
+    infoLine('בדיקת שמיעה', hearingStr),
+  ].filter(Boolean).join('\n')
+
   const sectionsHtml = (doc.sections ?? [])
-    .map(
-      (s) => `
-      <section class="section">
-        <h2>${escapeHtml(s.label)}:</h2>
-        <div class="body">${escapeHtml(s.text || '').replace(/\n/g, '<br/>')}</div>
-      </section>`,
-    )
+    .map((s) => {
+      const bodyHtml = escapeHtml(s.text || '').replace(/\n/g, '<br/>')
+      let append = ''
+      if (/אבחנ/.test(s.label) && d.additionalDiagnoses) {
+        append = `<p class="inline-note"><strong>אבחונים נוספים:</strong> ${escapeHtml(d.additionalDiagnoses).replace(/\n/g, '<br/>')}</p>`
+      }
+      if (/המלצ/.test(s.label) && d.frameworkRecommendations) {
+        append = `<p class="inline-note"><strong>המלצות למסגרת:</strong> ${escapeHtml(d.frameworkRecommendations).replace(/\n/g, '<br/>')}</p>`
+      }
+      return `<section class="section"><h2>${escapeHtml(s.label)}</h2><div class="body">${bodyHtml}</div>${append}</section>`
+    })
     .join('\n')
 
   return `<!DOCTYPE html>
@@ -36,83 +56,89 @@ function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, localP
 <meta charset="utf-8" />
 <title>${escapeHtml(title)} — ${escapeHtml(patient?.displayCode ?? '')}</title>
 <style>
-  @page { size: A4; margin: 18mm 18mm 20mm 18mm; }
+  @page { size: A4; margin: 20mm 20mm 22mm 20mm; }
   body {
     font-family: 'David', 'Arial', 'Segoe UI', Tahoma, sans-serif;
     direction: rtl;
     text-align: right;
-    color: #1e293b;
-    line-height: 1.65;
+    color: #1a1a2e;
+    line-height: 1.75;
     font-size: 12pt;
     margin: 0;
     padding: 0;
     background: #ffffff;
   }
-  .page {
-    max-width: 720px;
-    margin: 0 auto;
-    padding: 16px 8px;
-  }
+  .page { max-width: 700px; margin: 0 auto; padding: 20px 10px; }
   .top-row {
     display: flex;
     justify-content: space-between;
-    font-size: 10.5pt;
-    color: #475569;
-    margin-bottom: 8px;
+    font-size: 10pt;
+    color: #64748b;
+    margin-bottom: 12px;
   }
-  .header {
-    border-bottom: 2px solid #4f46e5;
-    padding-bottom: 12px;
-    margin-bottom: 18px;
-  }
-  .header h1 {
-    margin: 0 0 10px 0;
-    font-size: 17pt;
-    color: #1e1b4b;
+  h1 {
     text-align: center;
-  }
-  .meta {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 10.5pt;
-    color: #334155;
-    background: #f8fafc;
-    border: 1px solid #e2e8f0;
-  }
-  .meta td {
-    padding: 5px 10px;
-    border: 1px solid #e2e8f0;
-    width: 50%;
-  }
-  .meta strong {
-    color: #0f172a;
-  }
-  .section {
-    margin-bottom: 15px;
-    page-break-inside: avoid;
-  }
-  .section h2 {
-    margin: 0 0 5px 0;
-    font-size: 12.5pt;
+    font-size: 18pt;
     color: #1e1b4b;
-    text-decoration: underline;
+    margin: 0 0 16px 0;
+    font-weight: bold;
+    letter-spacing: 0.02em;
+  }
+  .patient-info {
+    margin-bottom: 22px;
+    padding-bottom: 14px;
+    border-bottom: 1.5px solid #c7d2fe;
+  }
+  .patient-info table { width: 100%; border-collapse: collapse; }
+  .patient-info td { padding: 2px 0; font-size: 11pt; color: #334155; vertical-align: top; border: none; }
+  .patient-info td.il { width: 38%; font-weight: normal; color: #475569; }
+  .patient-info td.iv { width: 62%; color: #1a1a2e; }
+  .patient-info strong { color: #1e1b4b; font-weight: 600; }
+  .section { margin-bottom: 22px; page-break-inside: avoid; }
+  .section h2 {
+    font-size: 13pt;
+    color: #1e1b4b;
+    font-weight: bold;
+    margin: 0 0 7px 0;
+    padding-bottom: 3px;
+    border-bottom: 1px solid #e2e8f0;
   }
   .section .body {
     font-size: 11.5pt;
-    color: #1e293b;
+    color: #1a1a2e;
+    line-height: 1.8;
+  }
+  .inline-note {
+    margin: 10px 0 0 0;
+    font-size: 11pt;
+    color: #334155;
+    padding-top: 8px;
+    border-top: 1px dashed #e2e8f0;
   }
   .signature {
-    margin-top: 28px;
+    margin-top: 32px;
+    padding-top: 16px;
+    border-top: 1px solid #e2e8f0;
     page-break-inside: avoid;
     font-size: 11.5pt;
     line-height: 1.7;
   }
+  .sig-name { font-weight: bold; font-size: 12pt; margin-bottom: 2px; }
+  .sig-role { font-size: 10.5pt; color: #475569; }
+  .sig-line {
+    display: inline-block;
+    width: 160px;
+    border-bottom: 1px solid #334155;
+    margin-top: 28px;
+    vertical-align: bottom;
+  }
   .footer-note {
     margin-top: 20px;
     padding-top: 8px;
-    border-top: 1px solid #cbd5e1;
+    border-top: 1px solid #e2e8f0;
     font-size: 9pt;
-    color: #64748b;
+    color: #94a3b8;
+    text-align: center;
   }
 </style>
 </head>
@@ -122,55 +148,22 @@ function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, localP
       <span>בס"ד</span>
       <span>תאריך: ${escapeHtml(approvedDate)}</span>
     </div>
-    <div class="header">
-      <h1>${escapeHtml(title)}</h1>
-      <table class="meta">
-        <tr>
-          <td><strong>שם המטופל/ת:</strong> ${name ? escapeHtml(name) : '_______________________'}</td>
-          <td><strong>ת.ז.:</strong> ${d.idNumber ? escapeHtml(d.idNumber) : '___________________'}</td>
-        </tr>
-        <tr>
-          <td><strong>תאריך לידה:</strong> ${d.birthDate ? escapeHtml(d.birthDate) : '_______________'}</td>
-          <td><strong>קופת חולים:</strong> ${d.healthFund ? escapeHtml(d.healthFund) : '_______________'}</td>
-        </tr>
-        <tr>
-          <td><strong>קבוצת גיל:</strong> ${escapeHtml(patient?.ageRange ?? '—')}</td>
-          <td><strong>תחום טיפול:</strong> ${escapeHtml(patient?.treatmentArea ?? '—')}</td>
-        </tr>
-        ${d.parentNames ? `<tr><td colspan="2"><strong>שמות הורים:</strong> ${escapeHtml(d.parentNames)}</td></tr>` : ''}
-        ${d.referralSource ? `<tr><td colspan="2"><strong>גורם מפנה:</strong> ${escapeHtml(d.referralSource)}</td></tr>` : ''}
-        ${d.address ? `<tr><td colspan="2"><strong>כתובת:</strong> ${escapeHtml(d.address)}</td></tr>` : ''}
-        <tr>
-          <td><strong>סוג מסגרת:</strong> ${d.frameworkType ? escapeHtml(d.frameworkType) : '_______________'}</td>
-          <td><strong>בדיקת שמיעה:</strong> ${d.hearingTestDate || d.hearingTestResult
-            ? `${escapeHtml(d.hearingTestDate ?? '')} ${escapeHtml(d.hearingTestResult ?? '')}`.trim()
-            : '_______________'}</td>
-        </tr>
-      </table>
+    <h1>${escapeHtml(title)}</h1>
+    <div class="patient-info">
+      <table>${infoRows}</table>
     </div>
-    ${additionalSection}
-    ${recommendationsSection}
     ${sectionsHtml}
     <div class="signature">
       <div>בברכה,</div>
-      <table style="width:100%;margin-top:14px;border-collapse:collapse;">
-        <tr>
-          <td style="width:50%;padding:4px 8px 4px 0;vertical-align:top;">
-            <div style="font-size:10.5pt;color:#475569;margin-bottom:2px;">שם הבודקת:</div>
-            <div style="font-weight:bold;">${clinicianName ? escapeHtml(clinicianName) : '_______________________'}</div>
-            <div style="font-size:10pt;color:#475569;">קלינאית תקשורת</div>
-            <div style="font-size:10pt;color:#475569;">מ.ר. ${licenseNumber ? escapeHtml(licenseNumber) : '____________'}</div>
-          </td>
-          <td style="width:50%;padding:4px 0 4px 8px;vertical-align:top;border-right:1px solid #e2e8f0;">
-            <div style="font-size:10.5pt;color:#475569;margin-bottom:2px;">תאריך:</div>
-            <div>${escapeHtml(approvedDate)}</div>
-            <div style="margin-top:28px;border-bottom:1px solid #334155;width:140px;">&nbsp;</div>
-            <div style="font-size:9pt;color:#64748b;margin-top:3px;">חתימה וחותמת</div>
-          </td>
-        </tr>
-      </table>
+      <div class="sig-name">${clinicianName ? escapeHtml(clinicianName) : '_______________________'}</div>
+      <div class="sig-role">קלינאית תקשורת</div>
+      <div class="sig-role">מ.ר. ${licenseNumber ? escapeHtml(licenseNumber) : '____________'}</div>
+      <div>
+        <span class="sig-line">&nbsp;</span>
+        <span style="font-size:9pt;color:#64748b;margin-right:6px;">חתימה וחותמת</span>
+      </div>
     </div>
-    <div class="footer-note" style="text-align:center;">
+    <div class="footer-note">
       הופק באמצעות K.ai &nbsp;|&nbsp; &copy; 2026 K.ai &nbsp;|&nbsp; פיילוט — לשימוש בדיקה בלבד
     </div>
   </div>
