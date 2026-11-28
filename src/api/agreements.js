@@ -11,7 +11,7 @@ export const AGREEMENT_VERSION = '1.0'
 export async function getAgreement(clinicianId) {
   const { data, error } = await supabase
     .from('clinician_agreements')
-    .select('agreed_at, version')
+    .select('*')
     .eq('clinician_id', clinicianId)
     .maybeSingle()
 
@@ -24,14 +24,34 @@ export async function getAgreement(clinicianId) {
 
 /**
  * Records the clinician's acceptance of the current agreement version.
+ * @param {string} clinicianId
+ * @param {string|null} signatureData — PNG data URI, or null if skipped
  */
-export async function acceptAgreement(clinicianId) {
+export async function acceptAgreement(clinicianId, signatureData = null) {
   const { error } = await supabase
     .from('clinician_agreements')
     .upsert(
-      { clinician_id: clinicianId, agreed_at: new Date().toISOString(), version: AGREEMENT_VERSION },
+      {
+        clinician_id: clinicianId,
+        agreed_at: new Date().toISOString(),
+        version: AGREEMENT_VERSION,
+        signature_data: signatureData,
+      },
       { onConflict: 'clinician_id' },
     )
+  if (error) throw error
+}
+
+/**
+ * Updates only the signature on an existing agreement row (for Settings update).
+ * @param {string} clinicianId
+ * @param {string|null} signatureData — PNG data URI or null to remove
+ */
+export async function updateSignature(clinicianId, signatureData) {
+  const { error } = await supabase
+    .from('clinician_agreements')
+    .update({ signature_data: signatureData })
+    .eq('clinician_id', clinicianId)
   if (error) throw error
 }
 
@@ -49,12 +69,25 @@ export function getDemoAgreement() {
   }
 }
 
-/** Saves demo agreement acceptance to localStorage. */
-export function acceptDemoAgreement() {
+/**
+ * Saves demo agreement acceptance to localStorage.
+ * @param {string|null} signatureData
+ */
+export function acceptDemoAgreement(signatureData = null) {
   localStorage.setItem(
     DEMO_AGREEMENT_KEY,
-    JSON.stringify({ agreed_at: new Date().toISOString(), version: AGREEMENT_VERSION }),
+    JSON.stringify({
+      agreed_at: new Date().toISOString(),
+      version: AGREEMENT_VERSION,
+      signature_data: signatureData,
+    }),
   )
+}
+
+/** Updates only the signature in the demo localStorage record. */
+export function updateDemoSignature(signatureData) {
+  const existing = getDemoAgreement() ?? {}
+  localStorage.setItem(DEMO_AGREEMENT_KEY, JSON.stringify({ ...existing, signature_data: signatureData }))
 }
 
 /** Clears demo agreement from localStorage (called on demo logout). */

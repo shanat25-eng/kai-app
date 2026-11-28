@@ -3,8 +3,8 @@ import { supabase } from '../api/supabaseClient'
 import { clearAllLocalPatientData } from '../utils/localPatientName'
 import { clearEncryptionKey } from '../utils/localEncryption'
 import {
-  getAgreement, acceptAgreement, AGREEMENT_VERSION,
-  getDemoAgreement, acceptDemoAgreement, clearDemoAgreement,
+  getAgreement, acceptAgreement, updateSignature, AGREEMENT_VERSION,
+  getDemoAgreement, acceptDemoAgreement, updateDemoSignature, clearDemoAgreement,
 } from '../api/agreements'
 
 const IDLE_TIMEOUT_MS = (Number(import.meta.env.VITE_IDLE_TIMEOUT_MINUTES) || 15) * 60 * 1000
@@ -121,15 +121,24 @@ export function AuthProvider({ children }) {
     setAgreementAccepted(null)
   }, [isDemoMode])
 
-  const confirmAgreement = useCallback(async () => {
+  const confirmAgreement = useCallback(async (signatureData = null) => {
     if (!session) return
     if (isDemoMode) {
-      acceptDemoAgreement()
+      acceptDemoAgreement(signatureData)
       setAgreementAccepted(true)
       return
     }
-    await acceptAgreement(session.user.id)
+    await acceptAgreement(session.user.id, signatureData)
     setAgreementAccepted(true)
+  }, [session, isDemoMode])
+
+  const saveSignature = useCallback(async (signatureData) => {
+    if (!session) return
+    if (isDemoMode) {
+      updateDemoSignature(signatureData)
+      return
+    }
+    await updateSignature(session.user.id, signatureData)
   }, [session, isDemoMode])
 
   const stayActive = useCallback(() => {
@@ -168,7 +177,7 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider
-      value={{ isAuthenticated, isDemoMode, clinician, login, loginDemo, logout, updateProfile, error, idleSecondsLeft, stayActive, agreementAccepted, confirmAgreement }}
+      value={{ isAuthenticated, isDemoMode, clinician, login, loginDemo, logout, updateProfile, error, idleSecondsLeft, stayActive, agreementAccepted, confirmAgreement, saveSignature }}
     >
       {children}
     </AuthContext.Provider>

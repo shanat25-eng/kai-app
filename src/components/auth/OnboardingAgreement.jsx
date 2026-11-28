@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { CheckSquare, Square, ShieldCheck, FlaskConical } from 'lucide-react'
+import SignaturePad from '../common/SignaturePad'
 
 const CLAUSES = [
   {
@@ -36,6 +37,7 @@ const CLAUSES = [
 
 export default function OnboardingAgreement({ onAccept, isDemo = false }) {
   const [checked, setChecked] = useState(() => Object.fromEntries(CLAUSES.map((c) => [c.id, false])))
+  const [capturedSignature, setCapturedSignature] = useState(null) // null = skipped / not yet saved
   const [saving, setSaving] = useState(false)
 
   const allChecked = CLAUSES.every((c) => checked[c.id])
@@ -48,7 +50,8 @@ export default function OnboardingAgreement({ onAccept, isDemo = false }) {
     if (!allChecked) return
     setSaving(true)
     try {
-      await onAccept()
+      // capturedSignature is null if user skipped → stored as null in DB
+      await onAccept(capturedSignature)
     } finally {
       setSaving(false)
     }
@@ -73,9 +76,10 @@ export default function OnboardingAgreement({ onAccept, isDemo = false }) {
           )}
         </div>
 
-        {/* Clauses */}
-        <div className="max-h-[55vh] overflow-y-auto px-8 py-4">
-          <div className="space-y-4">
+        {/* Scrollable body: clauses + signature */}
+        <div className="max-h-[60vh] overflow-y-auto px-8 py-4">
+          {/* Clauses */}
+          <div className="space-y-3">
             {CLAUSES.map((clause) => (
               <button
                 key={clause.id}
@@ -97,6 +101,18 @@ export default function OnboardingAgreement({ onAccept, isDemo = false }) {
                 </span>
               </button>
             ))}
+          </div>
+
+          {/* Signature section */}
+          <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <p className="mb-3 text-sm font-semibold text-slate-700">
+              חתימה דיגיטלית{' '}
+              <span className="font-normal text-slate-400">(אופציונלי)</span>
+            </p>
+            <SignaturePad onSignatureChange={setCapturedSignature} height={130} />
+            <p className="mt-2.5 text-center text-xs text-slate-400">
+              אפשר לדלג — החתימה אופציונלית לפיילוט
+            </p>
           </div>
         </div>
 
