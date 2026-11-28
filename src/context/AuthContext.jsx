@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { supabase } from '../api/supabaseClient'
 import { clearAllLocalPatientData } from '../utils/localPatientName'
 import { clearEncryptionKey } from '../utils/localEncryption'
+import { getAgreement, acceptAgreement, AGREEMENT_VERSION } from '../api/agreements'
 
 const IDLE_TIMEOUT_MS = (Number(import.meta.env.VITE_IDLE_TIMEOUT_MINUTES) || 15) * 60 * 1000
 const IDLE_WARNING_MS = Math.min(60 * 1000, IDLE_TIMEOUT_MS / 4)
@@ -14,6 +15,7 @@ export function AuthProvider({ children }) {
   const [session, setSession] = useState(undefined)
   const [error, setError] = useState(null)
   const [idleSecondsLeft, setIdleSecondsLeft] = useState(null)
+  const [agreementAccepted, setAgreementAccepted] = useState(null) // null=checking, true/false=resolved
   const lastActivityRef = useRef(Date.now())
 
   useEffect(() => {
@@ -23,10 +25,19 @@ export function AuthProvider({ children }) {
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setSession(session ?? null)
+      if (!session) setAgreementAccepted(null)
     })
 
     return () => subscription.unsubscribe()
   }, [])
+
+  // Check agreement whenever a session becomes active
+  useEffect(() => {
+    if (!session) return
+    getAgreement(session.user.id).then((row) => {
+      setAgreementAccepted(!!(row && row.version === AGREEMENT_VERSION))
+    })
+  }, [session?.user?.id])
 
   const isAuthenticated = !!session
   const isLoading = session === undefined
@@ -72,7 +83,14 @@ export function AuthProvider({ children }) {
     clearEncryptionKey()
     await supabase.auth.signOut()
     setIdleSecondsLeft(null)
+    setAgreementAccepted(null)
   }, [])
+
+  const confirmAgreement = useCallback(async () => {
+    if (!session) return
+    await acceptAgreement(session.user.id)
+    setAgreementAccepted(true)
+  }, [session])
 
   const stayActive = useCallback(() => {
     lastActivityRef.current = Date.now()
@@ -110,7 +128,7 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider
-      value={{ isAuthenticated, clinician, login, logout, updateProfile, error, idleSecondsLeft, stayActive }}
+      value={{ isAuthenticated, clinician, login, logout, updateProfile, error, idleSecondsLeft, stayActive, agreementAccepted, confirmAgreement }}
     >
       {children}
     </AuthContext.Provider>

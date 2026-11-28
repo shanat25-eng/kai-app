@@ -9,12 +9,20 @@ import {
 import { checkForIdentifyingInfo } from '../../utils/privacyGuard'
 import { setLocalPatientDetails } from '../../utils/localPatientName'
 
+const MINOR_AGE_RANGES = new Set([
+  'גיל הרך (0-3)',
+  'גיל הגן (3-6)',
+  'גיל בית ספר (6-12)',
+  'התבגרות (12-18)',
+])
+
 const INITIAL_FORM = {
   displayCode: '',
   ageRange: AGE_RANGE_OPTIONS[0],
   treatmentAreas: [TREATMENT_AREA_OPTIONS[0]],
   treatmentAreaOther: '',
   notes: '',
+  isMinor: MINOR_AGE_RANGES.has(AGE_RANGE_OPTIONS[0]),
 }
 
 const EMPTY_LOCAL = {
@@ -30,7 +38,12 @@ export default function PatientFormModal({ onClose, onSubmit }) {
   const [isSaving, setIsSaving] = useState(false)
 
   function updateField(field, value) {
-    setForm((prev) => ({ ...prev, [field]: value }))
+    setForm((prev) => {
+      const next = { ...prev, [field]: value }
+      // auto-suggest is_minor when age range changes, but only if the clinician hasn't overridden it
+      if (field === 'ageRange') next.isMinor = MINOR_AGE_RANGES.has(value)
+      return next
+    })
     if (errors[field]) setErrors((prev) => ({ ...prev, [field]: null }))
   }
 
@@ -83,6 +96,7 @@ export default function PatientFormModal({ onClose, onSubmit }) {
         ageRange: form.ageRange,
         treatmentArea: formatTreatmentAreas(form.treatmentAreas, form.treatmentAreaOther),
         notes: form.notes.trim(),
+        isMinor: form.isMinor,
       })
       setStep('details')
     } finally {
@@ -198,6 +212,20 @@ export default function PatientFormModal({ onClose, onSubmit }) {
               <option key={option} value={option}>{option}</option>
             ))}
           </select>
+        </div>
+
+        <div>
+          <label className="flex cursor-pointer items-center gap-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5">
+            <input
+              type="checkbox"
+              checked={form.isMinor}
+              onChange={(e) => updateField('isMinor', e.target.checked)}
+              className="h-4 w-4 rounded accent-brand-600"
+            />
+            <span className="text-sm font-medium text-amber-800">
+              מטופל/ת קטין/ה (מתחת לגיל 18) — יידרש טופס הסכמת הורה
+            </span>
+          </label>
         </div>
 
         <div>

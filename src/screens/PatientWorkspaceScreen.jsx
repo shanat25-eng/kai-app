@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 import { ArrowRight, TriangleAlert } from 'lucide-react'
 import { useAppView } from '../context/AppViewContext'
+import { useAuth } from '../context/AuthContext'
 import { getPatient } from '../api/patients'
+import { isConsentRequired } from '../api/consent'
 import PatientWorkspaceHeader from '../components/patients/PatientWorkspaceHeader'
 import PatientWorkspaceActions from '../components/patients/PatientWorkspaceActions'
 import PatientDocumentHistory from '../components/patients/PatientDocumentHistory'
+import ConsentGate from '../components/patients/ConsentGate'
 
 // מסך העבודה של מטופל בודד — נקודת הכניסה המרכזית לעבודה קלינית עם מטופל.
 // ה-ID הפנימי מוזרם דרך AppViewContext (openPatientWorkspace), לעולם לא
@@ -19,10 +22,12 @@ import PatientDocumentHistory from '../components/patients/PatientDocumentHistor
 // יקבלו רק patient תקין ולא צריכים לדעת על מצבי-קצה.
 export default function PatientWorkspaceScreen() {
   const { selectedPatientId, closePatientWorkspace } = useAppView()
+  const { clinician } = useAuth()
 
   const [patient, setPatient] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
+  const [consentRequired, setConsentRequired] = useState(false)
 
   useEffect(() => {
     // דגל cancelled מונע setState אחרי unmount — אם המשתמשת לוחצת "חזרה"
@@ -42,9 +47,11 @@ export default function PatientWorkspaceScreen() {
       try {
         const result = await getPatient(selectedPatientId)
         if (cancelled) return
-        // getPatient מחזיר null אם המטופל לא נמצא (למשל: נמחק במקביל).
-        // אנחנו שומרים את null ומטפלים בו למטה כמצב "not found" — לא כשגיאה.
         setPatient(result)
+        if (result) {
+          const needsConsent = await isConsentRequired(result.id)
+          if (!cancelled) setConsentRequired(needsConsent)
+        }
       } catch (err) {
         if (cancelled) return
         console.error('kai: failed to load patient', err)
@@ -109,9 +116,13 @@ export default function PatientWorkspaceScreen() {
 
       {!isLoading && !loadError && patient && (
         <>
-          {/* onPatientUpdate: אחרי עריכת displayCode מוצלחת (updatePatient),
-              מעדכן את ה-state המקומי כאן כדי שהמסך ישקף מיד את הקוד החדש
-              בלי לרענן דף — אותה רשומת Patient קיימת, רק עדכון state. */}
+          {consentRequired && (
+            <ConsentGate
+              patient={patient}
+              clinicianId={clinician?.id}
+              onConsentUploaded={() => setConsentRequired(false)}
+            />
+          )}
           <PatientWorkspaceHeader patient={patient} onPatientUpdate={setPatient} />
           <PatientWorkspaceActions />
           <PatientDocumentHistory patientId={patient.id} />

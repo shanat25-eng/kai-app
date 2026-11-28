@@ -9,6 +9,7 @@ function toApp(row) {
     ageRange: row.age_range,
     treatmentArea: row.treatment_area,
     notes: row.notes,
+    isMinor: row.is_minor ?? false,
     createdAt: row.created_at,
   }
 }
@@ -39,6 +40,7 @@ export async function createPatient(data, clinicianId) {
       age_range: data.ageRange,
       treatment_area: data.treatmentArea,
       notes: data.notes ?? '',
+      is_minor: data.isMinor ?? false,
       clinician_id: clinicianId,
     })
     .select()

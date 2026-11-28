@@ -1,14 +1,17 @@
 import { useAuth } from '../../context/AuthContext'
 import LoginScreen from '../../screens/LoginScreen'
+import OnboardingAgreement from './OnboardingAgreement'
 
-// עוטף כל תוכן שדורש משתמשת מחוברת. אם אין חיבור — מוצג מסך הכניסה
-// במקום children, כך שה-Layout הראשי (Banner/Header/Nav/Content) ונתוני
-// המטופלים לעולם לא נטענים/מוצגים למי שלא התחבר.
 export default function RequireAuth({ children }) {
-  const { isAuthenticated } = useAuth()
+  const { isAuthenticated, agreementAccepted, confirmAgreement } = useAuth()
 
-  if (!isAuthenticated) {
-    return <LoginScreen />
+  if (!isAuthenticated) return <LoginScreen />
+
+  // null = still checking; show nothing while the DB round-trip completes
+  if (agreementAccepted === null) return null
+
+  if (!agreementAccepted) {
+    return <OnboardingAgreement onAccept={confirmAgreement} />
   }
 
   return children
