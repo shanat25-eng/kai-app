@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { CheckCircle2, ShieldCheck, TriangleAlert, UserCheck, Save } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
+import { getAgreement, getDemoAgreement } from '../api/agreements'
 import { formatDate } from '../utils/formatDate'
 
 export default function SettingsScreen() {
@@ -8,7 +9,7 @@ export default function SettingsScreen() {
 
   const [fullName, setFullName] = useState('')
   const [licenseNumber, setLicenseNumber] = useState('')
-  const [privacyChecked, setPrivacyChecked] = useState(false)
+  const [agreementDate, setAgreementDate] = useState(null) // ISO string or null
   const [isSaving, setIsSaving] = useState(false)
   const [savedOk, setSavedOk] = useState(false)
   const [saveError, setSaveError] = useState(null)
@@ -17,8 +18,15 @@ export default function SettingsScreen() {
     if (!clinician) return
     setFullName(clinician.displayName || '')
     setLicenseNumber(clinician.licenseNumber || '')
-    setPrivacyChecked(Boolean(clinician.privacyAcceptedAt))
-  }, [clinician?.id])
+
+    // Fetch real agreement date — demo reads localStorage, real users read Supabase
+    if (clinician.isDemo) {
+      const row = getDemoAgreement()
+      setAgreementDate(row?.agreed_at ?? null)
+    } else {
+      getAgreement(clinician.id).then((row) => setAgreementDate(row?.agreed_at ?? null))
+    }
+  }, [clinician?.id, clinician?.isDemo])
 
   async function handleSave(e) {
     e.preventDefault()
@@ -26,13 +34,7 @@ export default function SettingsScreen() {
     setSavedOk(false)
     setSaveError(null)
     try {
-      await updateProfile({
-        fullName,
-        licenseNumber,
-        privacyAcceptedAt: privacyChecked
-          ? clinician?.privacyAcceptedAt || new Date().toISOString()
-          : null,
-      })
+      await updateProfile({ fullName, licenseNumber })
       setSavedOk(true)
     } catch (err) {
       console.error('kai: failed to update clinician profile', err)
@@ -117,25 +119,22 @@ export default function SettingsScreen() {
             </li>
           </ul>
 
-          <label className="mt-2 flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-700">
-            <input
-              type="checkbox"
-              checked={privacyChecked}
-              onChange={(e) => {
-                setPrivacyChecked(e.target.checked)
-                setSavedOk(false)
-              }}
-              className="mt-0.5 h-4 w-4 shrink-0 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
-            />
-            <span>
-              קראתי ואני מאשרת שימוש במערכת באמצעות קודים אנונימיים בלבד, ללא הזנת שמות מטופלים או פרטים מזהים.
-              {clinician?.privacyAcceptedAt && (
-                <span className="mt-0.5 block text-[11px] text-success-700">
-                  אושר ב-{formatDate(clinician.privacyAcceptedAt)}
+          <div className="mt-2 flex items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5">
+            {agreementDate ? (
+              <>
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-success-700" aria-hidden="true" />
+                <span className="text-xs text-slate-700">
+                  הסכם המטפלת אושר ב-
+                  <span className="font-semibold text-success-700"> {formatDate(agreementDate)}</span>
                 </span>
-              )}
-            </span>
-          </label>
+              </>
+            ) : (
+              <>
+                <TriangleAlert className="h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
+                <span className="text-xs text-slate-500">טרם אושר</span>
+              </>
+            )}
+          </div>
         </section>
 
         {saveError && (
