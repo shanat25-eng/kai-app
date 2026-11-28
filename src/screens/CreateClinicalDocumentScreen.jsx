@@ -178,9 +178,17 @@ export default function CreateClinicalDocumentScreen() {
       )
       return false
     }
+    // Scan notes text (the only user-editable part) for identifying info
     const privacy = checkForIdentifyingInfo(notesText)
     if (privacy.flagged) {
       setFormError(`⚠ ${privacy.reason}. אנא הסירי כל פרט מזהה לפני המשך.`)
+      return false
+    }
+    // Also scan the full combined text (includes prior doc text) for hard blocks —
+    // prior docs are already approved but a defensive full pass is cheap
+    const combinedBlocks = findIdentifyingInfo(combined).filter((i) => i.level === 'block')
+    if (combinedBlocks.length > 0) {
+      setFormError(`⚠ ${combinedBlocks[0].reason} בטקסט המקור. אנא הסירי לפני המשך.`)
       return false
     }
     const names = findIdentifyingInfo(notesText).filter((i) => i.level === 'warn')
