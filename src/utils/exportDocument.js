@@ -86,11 +86,9 @@ function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, localP
   }
   .patient-info {
     margin-bottom: 22px;
-    padding-bottom: 14px;
-    border-bottom: 1.5px solid #c7d2fe;
   }
-  .patient-info table { width: 100%; border-collapse: collapse; }
-  .patient-info td { padding: 2px 0; font-size: 11pt; color: #334155; vertical-align: top; border: none; }
+  .patient-info table { width: 100%; border-collapse: collapse; border: none; }
+  .patient-info td { padding: 2px 0; font-size: 11pt; color: #334155; vertical-align: top; border: none; background: none; }
   .patient-info td.il { width: 38%; font-weight: normal; color: #475569; }
   .patient-info td.iv { width: 62%; color: #1a1a2e; }
   .patient-info strong { color: #1e1b4b; font-weight: 600; }
