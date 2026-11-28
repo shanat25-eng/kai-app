@@ -1,13 +1,14 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ArrowRight, TriangleAlert } from 'lucide-react'
 import { useAppView } from '../context/AppViewContext'
 import { useAuth } from '../context/AuthContext'
 import { getPatient } from '../api/patients'
-import { isConsentRequired } from '../api/consent'
+import { hasConsentFile } from '../api/patientFiles'
 import PatientWorkspaceHeader from '../components/patients/PatientWorkspaceHeader'
 import PatientWorkspaceActions from '../components/patients/PatientWorkspaceActions'
 import PatientDocumentHistory from '../components/patients/PatientDocumentHistory'
-import ConsentGate from '../components/patients/ConsentGate'
+import PatientFilesSection from '../components/patients/PatientFilesSection'
+import ConsentBanner from '../components/patients/ConsentGate'
 
 // מסך העבודה של מטופל בודד — נקודת הכניסה המרכזית לעבודה קלינית עם מטופל.
 // ה-ID הפנימי מוזרם דרך AppViewContext (openPatientWorkspace), לעולם לא
@@ -27,7 +28,8 @@ export default function PatientWorkspaceScreen() {
   const [patient, setPatient] = useState(null)
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
-  const [consentRequired, setConsentRequired] = useState(false)
+  const [needsConsent, setNeedsConsent] = useState(false)
+  const filesSectionRef = useRef(null)
 
   useEffect(() => {
     // דגל cancelled מונע setState אחרי unmount — אם המשתמשת לוחצת "חזרה"
@@ -48,9 +50,11 @@ export default function PatientWorkspaceScreen() {
         const result = await getPatient(selectedPatientId)
         if (cancelled) return
         setPatient(result)
-        if (result) {
-          const needsConsent = await isConsentRequired(result.id)
-          if (!cancelled) setConsentRequired(needsConsent)
+        if (result?.isMinor) {
+          const hasConsent = await hasConsentFile(result.id)
+          if (!cancelled) setNeedsConsent(!hasConsent)
+        } else {
+          if (!cancelled) setNeedsConsent(false)
         }
       } catch (err) {
         if (cancelled) return
@@ -116,15 +120,22 @@ export default function PatientWorkspaceScreen() {
 
       {!isLoading && !loadError && patient && (
         <>
-          {consentRequired && (
-            <ConsentGate
-              patient={patient}
-              clinicianId={clinician?.id}
-              onConsentUploaded={() => setConsentRequired(false)}
+          {needsConsent && (
+            <ConsentBanner
+              onScrollToFiles={() =>
+                filesSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
             />
           )}
           <PatientWorkspaceHeader patient={patient} onPatientUpdate={setPatient} />
           <PatientWorkspaceActions />
+          <div ref={filesSectionRef}>
+            <PatientFilesSection
+              patient={patient}
+              clinicianId={clinician?.id}
+              onConsentFileAdded={() => setNeedsConsent(false)}
+            />
+          </div>
           <PatientDocumentHistory patientId={patient.id} />
         </>
       )}
