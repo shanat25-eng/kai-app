@@ -3,7 +3,7 @@ import { Eye, EyeOff } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 
 export default function LoginScreen() {
-  const { login, error } = useAuth()
+  const { login, loginDemo, error } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -72,7 +72,16 @@ export default function LoginScreen() {
           </button>
         </form>
 
-        <p className="mt-4 text-center text-xs text-slate-400">k.ai — כלי תיעוד קליני</p>
+        <div className="mt-4 border-t border-slate-100 pt-4 text-center">
+          <p className="mb-2 text-xs text-slate-400">רוצה להתרשם קודם?</p>
+          <button
+            type="button"
+            onClick={loginDemo}
+            className="text-xs font-medium text-brand-600 underline-offset-2 hover:underline"
+          >
+            כניסה לדמו ←
+          </button>
+        </div>
       </div>
     </div>
   )

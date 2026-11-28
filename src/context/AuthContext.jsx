@@ -2,7 +2,10 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import { supabase } from '../api/supabaseClient'
 import { clearAllLocalPatientData } from '../utils/localPatientName'
 import { clearEncryptionKey } from '../utils/localEncryption'
-import { getAgreement, acceptAgreement, AGREEMENT_VERSION } from '../api/agreements'
+import {
+  getAgreement, acceptAgreement, AGREEMENT_VERSION,
+  getDemoAgreement, acceptDemoAgreement, clearDemoAgreement,
+} from '../api/agreements'
 
 const IDLE_TIMEOUT_MS = (Number(import.meta.env.VITE_IDLE_TIMEOUT_MINUTES) || 15) * 60 * 1000
 const IDLE_WARNING_MS = Math.min(60 * 1000, IDLE_TIMEOUT_MS / 4)
@@ -13,6 +16,7 @@ const AuthContext = createContext(null)
 export function AuthProvider({ children }) {
   // undefined = בודק session, null = לא מחובר, object = מחובר
   const [session, setSession] = useState(undefined)
+  const [isDemoMode, setIsDemoMode] = useState(false)
   const [error, setError] = useState(null)
   const [idleSecondsLeft, setIdleSecondsLeft] = useState(null)
   const [agreementAccepted, setAgreementAccepted] = useState(null) // null=checking, true/false=resolved
@@ -24,8 +28,14 @@ export function AuthProvider({ children }) {
     })
 
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
-      setSession(session ?? null)
-      if (!session) setAgreementAccepted(null)
+      // Ignore Supabase auth changes while in demo mode (demo session is local-only)
+      setIsDemoMode((demo) => {
+        if (!demo) {
+          setSession(session ?? null)
+          if (!session) setAgreementAccepted(null)
+        }
+        return demo
+      })
     })
 
     return () => subscription.unsubscribe()
@@ -34,10 +44,15 @@ export function AuthProvider({ children }) {
   // Check agreement whenever a session becomes active
   useEffect(() => {
     if (!session) return
+    if (isDemoMode) {
+      // Demo: check localStorage only — no Supabase account exists
+      setAgreementAccepted(!!(getDemoAgreement()))
+      return
+    }
     getAgreement(session.user.id).then((row) => {
       setAgreementAccepted(!!(row && row.version === AGREEMENT_VERSION))
     })
-  }, [session?.user?.id])
+  }, [session?.user?.id, isDemoMode])
 
   const isAuthenticated = !!session
   const isLoading = session === undefined
@@ -51,6 +66,7 @@ export function AuthProvider({ children }) {
         licenseNumber: session.user.user_metadata?.license_number ?? '',
         privacyAcceptedAt: session.user.user_metadata?.privacy_accepted_at ?? null,
         role: 'קלינאית תקשורת',
+        isDemo: isDemoMode,
       }
     : null
 
@@ -78,19 +94,43 @@ export function AuthProvider({ children }) {
     return true
   }
 
+  function loginDemo() {
+    setError(null)
+    setIsDemoMode(true)
+    setSession({
+      user: {
+        id: 'demo',
+        email: 'demo@kai.local',
+        user_metadata: { full_name: 'מצב הדגמה' },
+      },
+    })
+    lastActivityRef.current = Date.now()
+  }
+
   const logout = useCallback(async () => {
     clearAllLocalPatientData()
     clearEncryptionKey()
-    await supabase.auth.signOut()
+    if (isDemoMode) {
+      clearDemoAgreement()
+      setIsDemoMode(false)
+      setSession(null)
+    } else {
+      await supabase.auth.signOut()
+    }
     setIdleSecondsLeft(null)
     setAgreementAccepted(null)
-  }, [])
+  }, [isDemoMode])
 
   const confirmAgreement = useCallback(async () => {
     if (!session) return
+    if (isDemoMode) {
+      acceptDemoAgreement()
+      setAgreementAccepted(true)
+      return
+    }
     await acceptAgreement(session.user.id)
     setAgreementAccepted(true)
-  }, [session])
+  }, [session, isDemoMode])
 
   const stayActive = useCallback(() => {
     lastActivityRef.current = Date.now()
@@ -128,7 +168,7 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider
-      value={{ isAuthenticated, clinician, login, logout, updateProfile, error, idleSecondsLeft, stayActive, agreementAccepted, confirmAgreement }}
+      value={{ isAuthenticated, isDemoMode, clinician, login, loginDemo, logout, updateProfile, error, idleSecondsLeft, stayActive, agreementAccepted, confirmAgreement }}
     >
       {children}
     </AuthContext.Provider>

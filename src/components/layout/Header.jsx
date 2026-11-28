@@ -1,9 +1,9 @@
-import { LogOut } from 'lucide-react'
+import { LogOut, FlaskConical } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import SystemStatusIndicator from './SystemStatusIndicator'
 
 export default function Header() {
-  const { clinician, logout } = useAuth()
+  const { clinician, logout, isDemoMode } = useAuth()
 
   return (
     <header className="w-full border-b border-slate-200 bg-white px-4 py-3">
@@ -14,13 +14,22 @@ export default function Header() {
         </div>
 
         <div className="flex items-center gap-4">
+          {isDemoMode && (
+            <span className="flex items-center gap-1.5 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-700">
+              <FlaskConical className="h-3.5 w-3.5" aria-hidden="true" />
+              מצב הדגמה — הנתונים אינם נשמרים
+            </span>
+          )}
+
           <SystemStatusIndicator />
 
           {clinician && (
             <div className="flex items-center gap-3 border-r border-slate-200 pr-4">
-              <span className="text-sm text-slate-700">
-                שלום, <span className="font-medium">{clinician.fullName}</span>
-              </span>
+              {!isDemoMode && (
+                <span className="text-sm text-slate-700">
+                  שלום, <span className="font-medium">{clinician.fullName}</span>
+                </span>
+              )}
               <button
                 type="button"
                 onClick={logout}

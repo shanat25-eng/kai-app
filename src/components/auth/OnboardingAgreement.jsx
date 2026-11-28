@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { CheckSquare, Square, ShieldCheck } from 'lucide-react'
+import { CheckSquare, Square, ShieldCheck, FlaskConical } from 'lucide-react'
 
 const CLAUSES = [
   {
@@ -34,7 +34,7 @@ const CLAUSES = [
   },
 ]
 
-export default function OnboardingAgreement({ onAccept }) {
+export default function OnboardingAgreement({ onAccept, isDemo = false }) {
   const [checked, setChecked] = useState(() => Object.fromEntries(CLAUSES.map((c) => [c.id, false])))
   const [saving, setSaving] = useState(false)
 
@@ -65,6 +65,12 @@ export default function OnboardingAgreement({ onAccept }) {
           <span className="text-2xl font-extrabold text-brand-700">k.ai</span>
           <p className="mt-1 text-sm font-semibold text-slate-700">הסכם שימוש ואתיקה מקצועית</p>
           <p className="mt-1 text-xs text-slate-400">יש לאשר את כל הסעיפים לפני הכניסה למערכת</p>
+          {isDemo && (
+            <div className="mt-3 flex items-center justify-center gap-1.5 rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-700">
+              <FlaskConical className="h-3.5 w-3.5 shrink-0" />
+              מצב הדגמה — ההסכמה נשמרת מקומית בדפדפן בלבד
+            </div>
+          )}
         </div>
 
         {/* Clauses */}

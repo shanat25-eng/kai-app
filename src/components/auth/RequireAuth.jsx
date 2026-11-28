@@ -3,7 +3,7 @@ import LoginScreen from '../../screens/LoginScreen'
 import OnboardingAgreement from './OnboardingAgreement'
 
 export default function RequireAuth({ children }) {
-  const { isAuthenticated, agreementAccepted, confirmAgreement } = useAuth()
+  const { isAuthenticated, isDemoMode, agreementAccepted, confirmAgreement } = useAuth()
 
   if (!isAuthenticated) return <LoginScreen />
 
@@ -11,7 +11,7 @@ export default function RequireAuth({ children }) {
   if (agreementAccepted === null) return null
 
   if (!agreementAccepted) {
-    return <OnboardingAgreement onAccept={confirmAgreement} />
+    return <OnboardingAgreement onAccept={confirmAgreement} isDemo={isDemoMode} />
   }
 
   return children
