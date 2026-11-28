@@ -43,6 +43,7 @@ export async function createSession(data, clinicianId) {
       session_date: data.sessionDate,
       input_method: data.inputMethod,
       source_text: data.sourceText,
+      clinician_id: clinicianId,
     })
     .select()
     .single()

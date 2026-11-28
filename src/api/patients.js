@@ -39,6 +39,7 @@ export async function createPatient(data, clinicianId) {
       age_range: data.ageRange,
       treatment_area: data.treatmentArea,
       notes: data.notes ?? '',
+      clinician_id: clinicianId,
     })
     .select()
     .single()

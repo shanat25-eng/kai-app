@@ -145,6 +145,7 @@ export async function createDocument(data, clinicianId) {
       generated_text: data.generatedText,
       final_text: finalText,
       validation_result: data.validationResult ?? null,
+      clinician_id: clinicianId,
     })
     .select()
     .single()
