@@ -1,18 +1,33 @@
 // All fields stored locally only — never sent to Supabase.
 // Keyed by patient displayCode: kai:localdetails:<displayCode>
-// Backward-compatible: old kai:localname: entries are migrated on first read.
+// Data is encrypted with AES-GCM using a session key (see localEncryption.js).
+// Legacy plaintext entries from before encryption are read transparently and
+// re-encrypted on the next write.
+
+import { encryptForStorage, decryptFromStorage } from './localEncryption'
 
 const PREFIX = 'kai:localdetails:'
 const LEGACY_PREFIX = 'kai:localname:'
 
 export const FRAMEWORK_OPTIONS = ['', 'רגיל', 'שילוב', 'חינוך מיוחד']
 
-export function getLocalPatientDetails(displayCode) {
+export async function getLocalPatientDetails(displayCode) {
   if (!displayCode) return _empty()
   try {
     const raw = localStorage.getItem(PREFIX + displayCode)
-    if (raw) return { ..._empty(), ...JSON.parse(raw) }
-    // migrate legacy name-only entry
+    if (raw) {
+      let parsed
+      try {
+        // Try AES-GCM decrypt first (new format)
+        const decrypted = await decryptFromStorage(raw)
+        parsed = JSON.parse(decrypted)
+      } catch {
+        // Fall back to legacy plaintext JSON
+        parsed = JSON.parse(raw)
+      }
+      return { ..._empty(), ...parsed }
+    }
+    // Migrate legacy name-only entry
     const legacy = localStorage.getItem(LEGACY_PREFIX + displayCode)
     return { ..._empty(), name: legacy ?? '' }
   } catch {
@@ -20,23 +35,50 @@ export function getLocalPatientDetails(displayCode) {
   }
 }
 
-export function setLocalPatientDetails(displayCode, details) {
+export async function setLocalPatientDetails(displayCode, details) {
   if (!displayCode) return
   try {
-    localStorage.setItem(PREFIX + displayCode, JSON.stringify(details))
-  } catch {
-    // localStorage not available — fail silently
+    const encrypted = await encryptForStorage(JSON.stringify(details))
+    localStorage.setItem(PREFIX + displayCode, encrypted)
+  } catch (err) {
+    console.error('kai: failed to encrypt patient details', err)
   }
 }
 
-// Kept for backward compatibility with DocumentEditScreen export calls
+// Kept for callers that need a sync read of just the name.
+// Returns '' — callers that need the real value must use getLocalPatientDetails.
 export function getLocalPatientName(displayCode) {
-  return getLocalPatientDetails(displayCode).name
+  if (!displayCode) return ''
+  try {
+    const raw = localStorage.getItem(PREFIX + displayCode)
+    if (!raw) {
+      return localStorage.getItem(LEGACY_PREFIX + displayCode) ?? ''
+    }
+    // Can't decrypt synchronously — return empty; async callers should use getLocalPatientDetails
+    return ''
+  } catch {
+    return ''
+  }
+}
+
+// Removes all kai:localdetails:* and kai:localname:* entries — called on logout
+export function clearAllLocalPatientData() {
+  try {
+    const keysToRemove = []
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i)
+      if (key && (key.startsWith(PREFIX) || key.startsWith(LEGACY_PREFIX))) {
+        keysToRemove.push(key)
+      }
+    }
+    keysToRemove.forEach((k) => localStorage.removeItem(k))
+  } catch (err) {
+    console.error('kai: failed to clear local patient data', err)
+  }
 }
 
 function _empty() {
   return {
-    // intake / demographic
     name: '',
     idNumber: '',
     birthDate: '',
@@ -44,7 +86,6 @@ function _empty() {
     healthFund: '',
     parentNames: '',
     referralSource: '',
-    // clinical
     hearingTestDate: '',
     hearingTestResult: '',
     additionalDiagnoses: '',

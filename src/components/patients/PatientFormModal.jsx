@@ -90,8 +90,8 @@ export default function PatientFormModal({ onClose, onSubmit }) {
     }
   }
 
-  function handleSaveDetails() {
-    setLocalPatientDetails(form.displayCode.trim(), localForm)
+  async function handleSaveDetails() {
+    await setLocalPatientDetails(form.displayCode.trim(), localForm).catch(console.error)
     onClose()
   }
 

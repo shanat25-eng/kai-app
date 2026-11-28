@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react'
+import { useState, useRef, useEffect } from 'react'
 import { Pencil, Check, X, TriangleAlert, Mic, MicOff, FileDown } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { updatePatient } from '../../api/patients'
@@ -347,9 +347,19 @@ export default function PatientWorkspaceHeader({ patient, onPatientUpdate }) {
   )
 }
 
+const _emptyDetails = {
+  name: '', idNumber: '', birthDate: '', address: '', healthFund: '',
+  parentNames: '', referralSource: '', hearingTestDate: '', hearingTestResult: '',
+  additionalDiagnoses: '', frameworkType: '', frameworkRecommendations: '',
+}
+
 function LocalNameField({ displayCode, patient, clinician }) {
-  const [details, setDetails] = useState(() => getLocalPatientDetails(displayCode))
+  const [details, setDetails] = useState(_emptyDetails)
   const [savedAt, setSavedAt] = useState(null)
+
+  useEffect(() => {
+    getLocalPatientDetails(displayCode).then(setDetails)
+  }, [displayCode])
   const [isRecording, setIsRecording] = useState(false)
   const [isTranscribing, setIsTranscribing] = useState(false)
   const mediaRecorderRef = useRef(null)
@@ -359,11 +369,11 @@ function LocalNameField({ displayCode, patient, clinician }) {
   function update(field, value) {
     const next = { ...details, [field]: value }
     setDetails(next)
-    setLocalPatientDetails(displayCode, next)
+    setLocalPatientDetails(displayCode, next).catch(console.error)
   }
 
   function handleSave() {
-    setLocalPatientDetails(displayCode, details)
+    setLocalPatientDetails(displayCode, details).catch(console.error)
     setSavedAt(new Date())
   }
 
@@ -430,7 +440,7 @@ function LocalNameField({ displayCode, patient, clinician }) {
                 ? prev.additionalDiagnoses + '\n' + text
                 : text,
             }
-            setLocalPatientDetails(displayCode, next)
+            setLocalPatientDetails(displayCode, next).catch(console.error)
             return next
           })
         }

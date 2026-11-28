@@ -1,5 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { supabase } from '../api/supabaseClient'
+import { clearAllLocalPatientData } from '../utils/localPatientName'
+import { clearEncryptionKey } from '../utils/localEncryption'
 
 const IDLE_TIMEOUT_MS = (Number(import.meta.env.VITE_IDLE_TIMEOUT_MINUTES) || 15) * 60 * 1000
 const IDLE_WARNING_MS = Math.min(60 * 1000, IDLE_TIMEOUT_MS / 4)
@@ -66,6 +68,8 @@ export function AuthProvider({ children }) {
   }
 
   const logout = useCallback(async () => {
+    clearAllLocalPatientData()
+    clearEncryptionKey()
     await supabase.auth.signOut()
     setIdleSecondsLeft(null)
   }, [])

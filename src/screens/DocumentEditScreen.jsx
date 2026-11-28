@@ -35,7 +35,7 @@ import { findIdentifyingInfo } from '../utils/privacyGuard'
 import { diffAuthorship } from '../utils/textDiff'
 import { formatDate } from '../utils/formatDate'
 import { downloadDocumentAsWord, printDocumentAsPdf } from '../utils/exportDocument'
-import { getLocalPatientName, getLocalPatientDetails } from '../utils/localPatientName'
+import { getLocalPatientDetails } from '../utils/localPatientName'
 
 // מסך עריכה + אישור סופי למסמך — שלב 6.
 //
@@ -348,13 +348,14 @@ export default function DocumentEditScreen() {
   }
 
   async function handleDownloadWord() {
+    const localDetails = await getLocalPatientDetails(patient?.displayCode)
     downloadDocumentAsWord({
       doc: currentDocument,
       patient,
       clinicianName: clinician?.displayName || '',
       licenseNumber: clinician?.licenseNumber || '',
-      localPatientName: getLocalPatientName(patient?.displayCode),
-      localDetails: getLocalPatientDetails(patient?.displayCode),
+      localPatientName: localDetails.name,
+      localDetails,
     })
     await logDocumentExport(currentDocument.id, clinician.id)
     setNotice('קובץ Word הורד בהצלחה')
@@ -362,13 +363,14 @@ export default function DocumentEditScreen() {
 
   async function handlePrintPdf() {
     try {
+      const localDetails = await getLocalPatientDetails(patient?.displayCode)
       printDocumentAsPdf({
         doc: currentDocument,
         patient,
         clinicianName: clinician?.displayName || '',
         licenseNumber: clinician?.licenseNumber || '',
-        localPatientName: getLocalPatientName(patient?.displayCode),
-        localDetails: getLocalPatientDetails(patient?.displayCode),
+        localPatientName: localDetails.name,
+        localDetails,
       })
       await logDocumentExport(currentDocument.id, clinician.id)
     } catch (err) {
