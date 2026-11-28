@@ -44,6 +44,9 @@ export default async function handler(req, res) {
   }
 
   try {
+    // Audio is handled entirely in memory (ArrayBuffer). It is never written to
+    // disk, never stored in a database, and never retained after this function
+    // returns. The runtime GCs the buffer once aiRes is received.
     const audioBytes = await file.arrayBuffer()
     const filename = file.name || 'recording.webm'
     const mimeType = file.type || 'audio/webm'
