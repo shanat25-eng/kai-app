@@ -300,7 +300,7 @@ export default function PatientsScreen() {
                     </div>
                   </div>
                 )
-              })}
+              })
           )}
         </div>
       )}
