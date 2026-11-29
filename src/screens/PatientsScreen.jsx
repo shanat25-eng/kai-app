@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { UserRoundPlus, SearchX, TriangleAlert, Clock, PenLine, CheckCircle2 } from 'lucide-react'
+import { UserRoundPlus, SearchX, TriangleAlert, Clock, PenLine, CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useAppView } from '../context/AppViewContext'
 import { listPatients, createPatient, deletePatient } from '../api/patients'
@@ -91,6 +91,8 @@ export default function PatientsScreen() {
   const [treatmentAreaFilter, setTreatmentAreaFilter] = useState('')
   const [basketFilter, setBasketFilter] = useState(null)
 
+  const [showDone, setShowDone] = useState(false)
+
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [deleteCandidate, setDeleteCandidate] = useState(null)
   const [isDeleting, setIsDeleting] = useState(false)
@@ -126,8 +128,11 @@ export default function PatientsScreen() {
     [patients],
   )
 
+  // Active patients (non-done): shown in main grid, affected by search/area/basket filters
   const filteredPatients = useMemo(() => {
-    let result = basketFilter ? patients.filter((p) => p.workflowBucket === basketFilter) : patients
+    let result = basketFilter
+      ? patients.filter((p) => p.workflowBucket === basketFilter)
+      : patients.filter((p) => p.workflowBucket !== 'done')
     const q = searchValue.trim().toLowerCase()
     return result.filter((p) => {
       const matchSearch = !q || p.displayCode.toLowerCase().includes(q)
@@ -135,6 +140,9 @@ export default function PatientsScreen() {
       return matchSearch && matchArea
     })
   }, [patients, searchValue, treatmentAreaFilter, basketFilter])
+
+  // Completed patients — always the full list, not affected by search/area
+  const donePatients = useMemo(() => patients.filter((p) => p.workflowBucket === 'done'), [patients])
 
   function navigateToPatient(patient, basketKey) {
     if ((basketKey === 'draft' || basketKey === 'review') && patient.pendingDocId) {
@@ -176,6 +184,12 @@ export default function PatientsScreen() {
   }
 
   const hasNoPatientsAtAll = !isLoading && !loadError && patients.length === 0
+  const allBasketsDone =
+    !isLoading &&
+    patients.length > 0 &&
+    basketGroups.none.length === 0 &&
+    basketGroups.draft.length === 0 &&
+    basketGroups.review.length === 0
   const hasActiveFilters = Boolean(searchValue.trim() || treatmentAreaFilter)
   const hasNoFilterResults = !isLoading && !loadError && filteredPatients.length === 0
 
@@ -205,7 +219,16 @@ export default function PatientsScreen() {
       {/* ── Baskets ── */}
       {!hasNoPatientsAtAll && (
         <div className="space-y-3">
-          {isLoading
+          {/* All-done celebration — replaces 3 empty baskets */}
+          {allBasketsDone && !basketFilter && (
+            <div className="rounded-xl border border-success-200 bg-success-50 px-6 py-8 text-center">
+              <CheckCircle2 className="mx-auto h-10 w-10 text-success-600" aria-hidden="true" />
+              <h2 className="mt-3 text-xl font-bold text-success-700">כל הדוחות מאושרים</h2>
+              <p className="mt-1 text-sm text-slate-500">אין פריטים ממתינים כרגע. עבודה מצוינת!</p>
+            </div>
+          )}
+
+          {(!allBasketsDone || basketFilter) && (isLoading
             ? BASKETS.map(({ key }) => (
                 <div key={key} className="h-24 animate-pulse rounded-xl border border-slate-200 bg-slate-100" />
               ))
@@ -278,6 +301,7 @@ export default function PatientsScreen() {
                   </div>
                 )
               })}
+          )}
         </div>
       )}
 
@@ -289,8 +313,8 @@ export default function PatientsScreen() {
               {basketFilter
                 ? `${filteredPatients.length} מטופלים בסל זה`
                 : hasActiveFilters
-                  ? `${filteredPatients.length} מתוך ${patients.length} מטופלים`
-                  : `${patients.length} מטופלים`}
+                  ? `${filteredPatients.length} מתוך ${patients.filter(p => p.workflowBucket !== 'done').length} מטופלים פעילים`
+                  : `${patients.filter(p => p.workflowBucket !== 'done').length} מטופלים פעילים`}
             </p>
             {basketFilter && (
               <button
@@ -332,6 +356,37 @@ export default function PatientsScreen() {
                   onDelete={() => { setDeleteError(null); setDeleteCandidate(patient) }}
                 />
               ))}
+            </div>
+          )}
+
+          {/* ── Done patients (collapsible) ── */}
+          {!basketFilter && donePatients.length > 0 && (
+            <div className="border-t border-slate-100 pt-4">
+              <button
+                type="button"
+                onClick={() => setShowDone((v) => !v)}
+                className="flex w-full items-center justify-between gap-2 rounded-lg px-1 py-1 text-sm font-medium text-slate-500 transition-colors hover:text-slate-700"
+              >
+                <span className="flex items-center gap-1.5">
+                  <CheckCircle2 className="h-4 w-4 text-success-600" aria-hidden="true" />
+                  מאושרים ({donePatients.length})
+                </span>
+                {showDone
+                  ? <ChevronUp className="h-4 w-4" aria-hidden="true" />
+                  : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
+              </button>
+              {showDone && (
+                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  {donePatients.map((patient) => (
+                    <PatientCard
+                      key={patient.id}
+                      patient={patient}
+                      onSelect={() => openPatientWorkspace(patient.id)}
+                      onDelete={() => { setDeleteError(null); setDeleteCandidate(patient) }}
+                    />
+                  ))}
+                </div>
+              )}
             </div>
           )}
         </div>
