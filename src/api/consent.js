@@ -1,6 +1,91 @@
 import { supabase } from './supabaseClient'
 import { logAction } from './auditLog'
 
+// ── Recording consent (all patients) ────────────────────────
+
+export const RECORDING_CONSENT_VERSION = '1.0'
+
+/**
+ * Returns the active recording consent for a patient, or null.
+ * Falls back to null on error (migration not yet run).
+ */
+export async function getRecordingConsent(patientId) {
+  const { data, error } = await supabase
+    .from('patient_recording_consents')
+    .select('*')
+    .eq('patient_id', patientId)
+    .is('withdrawn_at', null)
+    .order('signed_at', { ascending: false })
+    .maybeSingle()
+
+  if (error) {
+    console.warn('kai: recording consent check failed', error.message)
+    return null
+  }
+  return data
+}
+
+/**
+ * Saves a new recording consent (and withdraws any prior active consent for this patient).
+ * @param {string} patientId
+ * @param {string} clinicianId
+ * @param {string|null} signatureData — PNG data URI, or null if skipped
+ */
+export async function saveRecordingConsent(patientId, clinicianId, signatureData = null) {
+  // Withdraw any existing active consents for this patient
+  await supabase
+    .from('patient_recording_consents')
+    .update({ withdrawn_at: new Date().toISOString() })
+    .eq('patient_id', patientId)
+    .eq('clinician_id', clinicianId)
+    .is('withdrawn_at', null)
+
+  const { data, error } = await supabase
+    .from('patient_recording_consents')
+    .insert({
+      patient_id: patientId,
+      clinician_id: clinicianId,
+      signature_data: signatureData,
+      consent_version: RECORDING_CONSENT_VERSION,
+    })
+    .select()
+    .single()
+
+  if (error) throw error
+
+  await logAction({
+    clinicianId,
+    actionType: 'recording_consent_signed',
+    entityType: 'Patient',
+    entityId: patientId,
+  })
+
+  return data
+}
+
+/**
+ * Withdraws the active recording consent for a patient.
+ */
+export async function withdrawRecordingConsent(patientId, clinicianId) {
+  const { error } = await supabase
+    .from('patient_recording_consents')
+    .update({ withdrawn_at: new Date().toISOString() })
+    .eq('patient_id', patientId)
+    .eq('clinician_id', clinicianId)
+    .is('withdrawn_at', null)
+
+  if (error) throw error
+
+  await logAction({
+    clinicianId,
+    actionType: 'recording_consent_withdrawn',
+    entityType: 'Patient',
+    entityId: patientId,
+  })
+}
+
+// ── Minor consent (file upload) ──────────────────────────────
+
 /**
  * Returns true when the patient is a minor AND has no uploaded consent file.
  * Falls back to false on error (migration not yet run).

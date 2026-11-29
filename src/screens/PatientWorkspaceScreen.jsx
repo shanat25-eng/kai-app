@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, TriangleAlert } from 'lucide-react'
+import { ArrowRight, CheckCircle2, Mic, TriangleAlert } from 'lucide-react'
 import { useAppView } from '../context/AppViewContext'
 import { useAuth } from '../context/AuthContext'
 import { getPatient } from '../api/patients'
 import { hasConsentFile } from '../api/patientFiles'
+import { getRecordingConsent } from '../api/consent'
+import { formatDate } from '../utils/formatDate'
 import PatientWorkspaceHeader from '../components/patients/PatientWorkspaceHeader'
 import PatientWorkspaceActions from '../components/patients/PatientWorkspaceActions'
 import PatientDocumentHistory from '../components/patients/PatientDocumentHistory'
 import PatientFilesSection from '../components/patients/PatientFilesSection'
 import ConsentBanner from '../components/patients/ConsentGate'
+import RecordingConsentModal from '../components/patients/RecordingConsentModal'
 
 // מסך העבודה של מטופל בודד — נקודת הכניסה המרכזית לעבודה קלינית עם מטופל.
 // ה-ID הפנימי מוזרם דרך AppViewContext (openPatientWorkspace), לעולם לא
@@ -29,6 +32,8 @@ export default function PatientWorkspaceScreen() {
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
   const [needsConsent, setNeedsConsent] = useState(false)
+  const [recordingConsent, setRecordingConsent] = useState(null) // null = unknown, false = missing, object = active
+  const [showConsentModal, setShowConsentModal] = useState(false)
   const filesSectionRef = useRef(null)
 
   useEffect(() => {
@@ -50,12 +55,14 @@ export default function PatientWorkspaceScreen() {
         const result = await getPatient(selectedPatientId)
         if (cancelled) return
         setPatient(result)
-        if (result?.isMinor) {
-          const hasConsent = await hasConsentFile(result.id)
-          if (!cancelled) setNeedsConsent(!hasConsent)
-        } else {
-          if (!cancelled) setNeedsConsent(false)
-        }
+
+        const [hasConsent, activeRecordingConsent] = await Promise.all([
+          result?.isMinor ? hasConsentFile(result.id) : Promise.resolve(true),
+          getRecordingConsent(selectedPatientId),
+        ])
+        if (cancelled) return
+        setNeedsConsent(result?.isMinor ? !hasConsent : false)
+        setRecordingConsent(activeRecordingConsent ?? false)
       } catch (err) {
         if (cancelled) return
         console.error('kai: failed to load patient', err)
@@ -127,6 +134,42 @@ export default function PatientWorkspaceScreen() {
               }
             />
           )}
+
+          {/* Recording consent banner */}
+          {recordingConsent === false && (
+            <div className="flex items-center gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3">
+              <Mic className="h-4 w-4 shrink-0 text-blue-500" aria-hidden="true" />
+              <p className="flex-1 text-sm text-blue-800">
+                <span className="font-semibold">הסכמה מדעת להקלטה —</span>{' '}
+                יש לקבל את הסכמת המטופל לפני ביצוע הקלטה ועיבוד AI.
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowConsentModal(true)}
+                className="shrink-0 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-blue-700"
+              >
+                קבל הסכמה מדעת
+              </button>
+            </div>
+          )}
+
+          {recordingConsent && recordingConsent !== false && (
+            <div className="flex items-center gap-2.5 rounded-xl border border-success-200 bg-success-50 px-4 py-2.5">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-success-600" aria-hidden="true" />
+              <p className="flex-1 text-xs text-success-700">
+                הסכמה מדעת להקלטה נחתמה ב-
+                <span className="font-semibold"> {formatDate(recordingConsent.signed_at)}</span>
+              </p>
+              <button
+                type="button"
+                onClick={() => setShowConsentModal(true)}
+                className="shrink-0 rounded-lg border border-success-300 bg-white px-2.5 py-1 text-xs font-medium text-success-700 transition-colors hover:bg-success-50"
+              >
+                חדש הסכמה
+              </button>
+            </div>
+          )}
+
           <PatientWorkspaceHeader patient={patient} onPatientUpdate={setPatient} />
           <PatientWorkspaceActions />
           <div ref={filesSectionRef}>
@@ -137,6 +180,15 @@ export default function PatientWorkspaceScreen() {
             />
           </div>
           <PatientDocumentHistory patientId={patient.id} />
+
+          {showConsentModal && (
+            <RecordingConsentModal
+              patientId={patient.id}
+              patientCode={patient.displayCode}
+              onConsented={(row) => { setRecordingConsent(row); setShowConsentModal(false) }}
+              onClose={() => setShowConsentModal(false)}
+            />
+          )}
         </>
       )}
     </div>

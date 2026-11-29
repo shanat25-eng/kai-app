@@ -144,6 +144,21 @@ export default function PatientsScreen() {
   // Completed patients — always the full list, not affected by search/area
   const donePatients = useMemo(() => patients.filter((p) => p.workflowBucket === 'done'), [patients])
 
+  // Retention: patients with no activity for ≥ 5 months (warning) or ≥ 6 months (critical)
+  const retentionWarnings = useMemo(() => {
+    if (!patients.length) return []
+    const now = Date.now()
+    const MS_5M = 150 * 24 * 60 * 60 * 1000
+    const MS_6M = 180 * 24 * 60 * 60 * 1000
+    return patients
+      .map((p) => {
+        const lastActivity = new Date(p.lastSessionDate ?? p.createdAt).getTime()
+        const idleMs = now - lastActivity
+        return idleMs >= MS_5M ? { ...p, isCritical: idleMs >= MS_6M, lastActivity: p.lastSessionDate ?? p.createdAt } : null
+      })
+      .filter(Boolean)
+  }, [patients])
+
   function navigateToPatient(patient, basketKey) {
     if ((basketKey === 'draft' || basketKey === 'review') && patient.pendingDocId) {
       openDocumentByPatient(patient.id, patient.pendingDocId)
@@ -302,6 +317,41 @@ export default function PatientsScreen() {
                 )
               })
           )}
+        </div>
+      )}
+
+      {/* ── Retention warnings ── */}
+      {!isLoading && retentionWarnings.length > 0 && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm" dir="rtl">
+          <div className="flex items-start gap-2.5">
+            <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
+            <div className="flex-1">
+              <p className="font-semibold text-amber-800">
+                {retentionWarnings.filter((p) => p.isCritical).length > 0
+                  ? `${retentionWarnings.filter((p) => p.isCritical).length} מטופלים ללא פעילות מעל 6 חודשים — יימחקו בהתאם למדיניות השמירה`
+                  : `${retentionWarnings.length} מטופלים ללא פעילות מעל 5 חודשים`}
+              </p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {retentionWarnings.map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => openPatientWorkspace(p.id)}
+                    className={`rounded-md px-2.5 py-0.5 text-xs font-semibold transition-colors ${
+                      p.isCritical
+                        ? 'bg-red-100 text-red-700 hover:bg-red-200'
+                        : 'bg-amber-100 text-amber-700 hover:bg-amber-200'
+                    }`}
+                  >
+                    {p.displayCode}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-2 text-xs text-amber-700">
+                לחצי על קוד המטופל לפתיחת התיק. לביטול מחיקה — פתחי מפגש חדש או מסמך.
+              </p>
+            </div>
+          </div>
         </div>
       )}
 
