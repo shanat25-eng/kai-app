@@ -39,7 +39,19 @@ async function enrichPatient(patient) {
           ? 'review'
           : 'draft'
 
-  return { ...patient, lastSessionDate, documentsCount: documents.length, representativeStatus, workflowBucket }
+  // Most recent non-approved document — for direct navigation from action baskets
+  const pendingDoc = documents
+    .filter((d) => d.status !== DOCUMENT_STATUS.APPROVED)
+    .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))[0] ?? null
+
+  return {
+    ...patient,
+    lastSessionDate,
+    documentsCount: documents.length,
+    representativeStatus,
+    workflowBucket,
+    pendingDocId: pendingDoc?.id ?? null,
+  }
 }
 
 const BASKETS = [
@@ -68,7 +80,7 @@ const BASKETS = [
 
 export default function PatientsScreen() {
   const { clinician } = useAuth()
-  const { openPatientWorkspace } = useAppView()
+  const { openPatientWorkspace, openDocumentByPatient } = useAppView()
   const listRef = useRef(null)
 
   const [patients, setPatients] = useState([])
@@ -124,10 +136,18 @@ export default function PatientsScreen() {
     })
   }, [patients, searchValue, treatmentAreaFilter, basketFilter])
 
+  function navigateToPatient(patient, basketKey) {
+    if ((basketKey === 'draft' || basketKey === 'review') && patient.pendingDocId) {
+      openDocumentByPatient(patient.id, patient.pendingDocId)
+    } else {
+      openPatientWorkspace(patient.id)
+    }
+  }
+
   function handleBasketClick(key) {
     const group = basketGroups[key]
     if (group.length === 1) {
-      openPatientWorkspace(group[0].id)
+      navigateToPatient(group[0], key)
       return
     }
     setBasketFilter((prev) => (prev === key ? null : key))
@@ -223,13 +243,18 @@ export default function PatientsScreen() {
                         </div>
                         <p className="mt-1 text-sm text-slate-500">{subtitle}</p>
 
-                        {count > 0 && (
+                        {count === 0 ? (
+                          <div className="mt-2 flex items-center gap-1.5 text-xs text-success-700">
+                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            הכל מסודר
+                          </div>
+                        ) : (
                           <div className="mt-3 flex flex-wrap items-center gap-1.5">
                             {visibleCodes.map((p) => (
                               <button
                                 key={p.id}
                                 type="button"
-                                onClick={() => openPatientWorkspace(p.id)}
+                                onClick={() => navigateToPatient(p, key)}
                                 className="rounded-md bg-brand-50 px-2.5 py-0.5 text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-100"
                               >
                                 {p.displayCode}
