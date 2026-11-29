@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { UserRoundPlus, SearchX, TriangleAlert } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { UserRoundPlus, SearchX, TriangleAlert, Clock, PenLine, CheckCircle2 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useAppView } from '../context/AppViewContext'
 import { listPatients, createPatient, deletePatient } from '../api/patients'
@@ -11,10 +11,6 @@ import PatientsFilterBar from '../components/patients/PatientsFilterBar'
 import PatientsEmptyState from '../components/patients/PatientsEmptyState'
 import PatientFormModal from '../components/patients/PatientFormModal'
 
-// טוענת מטופל + מעשירה אותו בנתונים מחושבים (תאריך מפגש אחרון, כמות
-// מסמכים) ששני ה-API הנפרדים (sessions.js/documents.js) לא מחזירים
-// ישירות. כל ההעשרה קורית כאן, במסך — הכרטיס עצמו (PatientCard) מקבל
-// כבר אובייקט "מוכן" ולא יודע כלום על sessions/documents.
 async function enrichPatient(patient) {
   const [sessions, documents] = await Promise.all([
     listSessionsByPatient(patient.id),
@@ -26,11 +22,6 @@ async function enrichPatient(patient) {
       ? sessions.reduce((latest, s) => (s.sessionDate > latest ? s.sessionDate : latest), sessions[0].sessionDate)
       : null
 
-  // סטטוס מייצג לכרטיס — תצוגה בלבד, לא סטטוס חדש: קורא את document.status
-  // הקיים (מקור האמת היחיד נשאר constants/documentStatus.js). אם יש מסמך
-  // כלשהו שעדיין לא approved, המטופל "בעבודה" (מוצג generated); אם יש
-  // מסמכים וכולם approved, המטופל "סגור" (מוצג approved); אין מסמכים →
-  // אין סטטוס מייצג בכלל (PatientCard לא יציג badge).
   const representativeStatus =
     documents.length === 0
       ? null
@@ -38,12 +29,47 @@ async function enrichPatient(patient) {
         ? DOCUMENT_STATUS.GENERATED
         : DOCUMENT_STATUS.APPROVED
 
-  return { ...patient, lastSessionDate, documentsCount: documents.length, representativeStatus }
+  const hasReviewedDoc = documents.some((d) => d.status === DOCUMENT_STATUS.REVIEWED)
+  const workflowBucket =
+    documents.length === 0
+      ? 'none'
+      : representativeStatus === DOCUMENT_STATUS.APPROVED
+        ? 'done'
+        : hasReviewedDoc
+          ? 'review'
+          : 'draft'
+
+  return { ...patient, lastSessionDate, documentsCount: documents.length, representativeStatus, workflowBucket }
 }
+
+const BASKETS = [
+  {
+    key: 'none',
+    Icon: Clock,
+    title: 'ממתין לי',
+    subtitle: 'דוח בהכנה, אין צורך בפעולה',
+    buttonLabel: 'הצג',
+  },
+  {
+    key: 'draft',
+    Icon: PenLine,
+    title: 'צריך 2 דקות ממך',
+    subtitle: 'חסרה משפט אחד — מה התקדם?',
+    buttonLabel: 'השלם משפט אחד',
+  },
+  {
+    key: 'review',
+    Icon: CheckCircle2,
+    title: 'רק לאישור',
+    subtitle: 'דוחות מוכנים לבדיקה',
+    buttonLabel: 'אשר ושלח',
+  },
+]
 
 export default function PatientsScreen() {
   const { clinician } = useAuth()
   const { openPatientWorkspace } = useAppView()
+  const listRef = useRef(null)
 
   const [patients, setPatients] = useState([])
   const [isLoading, setIsLoading] = useState(true)
@@ -51,6 +77,7 @@ export default function PatientsScreen() {
 
   const [searchValue, setSearchValue] = useState('')
   const [treatmentAreaFilter, setTreatmentAreaFilter] = useState('')
+  const [basketFilter, setBasketFilter] = useState(null)
 
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [deleteCandidate, setDeleteCandidate] = useState(null)
@@ -63,7 +90,6 @@ export default function PatientsScreen() {
     try {
       const rawPatients = await listPatients()
       const enriched = await Promise.all(rawPatients.map(enrichPatient))
-      // מיון: מפגש אחרון קודם — כדי שמטופלים "פעילים" יופיעו למעלה
       enriched.sort((a, b) => (b.lastSessionDate ?? '').localeCompare(a.lastSessionDate ?? ''))
       setPatients(enriched)
     } catch (err) {
@@ -79,19 +105,33 @@ export default function PatientsScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
+  const basketCounts = useMemo(
+    () => ({
+      none: patients.filter((p) => p.workflowBucket === 'none').length,
+      draft: patients.filter((p) => p.workflowBucket === 'draft').length,
+      review: patients.filter((p) => p.workflowBucket === 'review').length,
+    }),
+    [patients],
+  )
+
   const filteredPatients = useMemo(() => {
-    const normalizedSearch = searchValue.trim().toLowerCase()
-    return patients.filter((p) => {
-      const matchesSearch = !normalizedSearch || p.displayCode.toLowerCase().includes(normalizedSearch)
-      const matchesTreatmentArea = !treatmentAreaFilter || p.treatmentArea === treatmentAreaFilter
-      return matchesSearch && matchesTreatmentArea
+    let result = basketFilter ? patients.filter((p) => p.workflowBucket === basketFilter) : patients
+    const q = searchValue.trim().toLowerCase()
+    return result.filter((p) => {
+      const matchSearch = !q || p.displayCode.toLowerCase().includes(q)
+      const matchArea = !treatmentAreaFilter || p.treatmentArea === treatmentAreaFilter
+      return matchSearch && matchArea
     })
-  }, [patients, searchValue, treatmentAreaFilter])
+  }, [patients, searchValue, treatmentAreaFilter, basketFilter])
+
+  function handleBasketClick(key) {
+    setBasketFilter((prev) => (prev === key ? null : key))
+    setTimeout(() => listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
+  }
 
   async function handleCreatePatient(formData) {
     await createPatient(formData, clinician.id)
     await loadPatients()
-    // modal stays open to show step 2 (local details); it calls onClose itself
   }
 
   async function handleConfirmDelete() {
@@ -112,22 +152,21 @@ export default function PatientsScreen() {
 
   const hasNoPatientsAtAll = !isLoading && !loadError && patients.length === 0
   const hasActiveFilters = Boolean(searchValue.trim() || treatmentAreaFilter)
-  const hasNoFilterResults = !isLoading && !loadError && patients.length > 0 && filteredPatients.length === 0
+  const hasNoFilterResults = !isLoading && !loadError && filteredPatients.length === 0
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
+      {/* Top bar */}
       <div className="flex items-center justify-between">
         <h1 className="text-lg font-bold text-slate-900">מטופלים</h1>
-        {!hasNoPatientsAtAll && (
-          <button
-            type="button"
-            onClick={() => setIsModalOpen(true)}
-            className="flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-700"
-          >
-            <UserRoundPlus className="h-4 w-4" aria-hidden="true" />
-            מטופל חדש
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => setIsModalOpen(true)}
+          className="flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-700"
+        >
+          <UserRoundPlus className="h-4 w-4" aria-hidden="true" />
+          מטופל חדש
+        </button>
       </div>
 
       {loadError && (
@@ -136,18 +175,82 @@ export default function PatientsScreen() {
         </div>
       )}
 
-      {isLoading && (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="h-32 animate-pulse rounded-xl border border-slate-200 bg-slate-100" />
-          ))}
+      {hasNoPatientsAtAll && <PatientsEmptyState onAddPatient={() => setIsModalOpen(true)} />}
+
+      {/* ── Baskets ── */}
+      {!hasNoPatientsAtAll && (
+        <div className="space-y-3">
+          {isLoading
+            ? BASKETS.map(({ key }) => (
+                <div key={key} className="h-24 animate-pulse rounded-xl border border-slate-200 bg-slate-100" />
+              ))
+            : BASKETS.map(({ key, Icon, title, subtitle, buttonLabel }) => {
+                const count = basketCounts[key]
+                const isActive = basketFilter === key
+                return (
+                  <div
+                    key={key}
+                    className={`rounded-xl border p-5 transition-colors ${
+                      isActive ? 'border-brand-200 bg-brand-50' : 'border-slate-200 bg-white'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-4">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <Icon
+                            className={`h-5 w-5 shrink-0 ${isActive ? 'text-brand-600' : 'text-slate-400'}`}
+                            aria-hidden="true"
+                          />
+                          <h2 className="text-lg font-bold text-slate-900">{title}</h2>
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                              count === 0
+                                ? 'bg-slate-100 text-slate-400'
+                                : 'bg-slate-200 text-slate-700'
+                            }`}
+                          >
+                            {count}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-sm text-slate-500">{subtitle}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleBasketClick(key)}
+                        disabled={count === 0}
+                        className="shrink-0 rounded-lg bg-brand-600 px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        {buttonLabel}
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
         </div>
       )}
 
-      {hasNoPatientsAtAll && <PatientsEmptyState onAddPatient={() => setIsModalOpen(true)} />}
-
+      {/* ── Patient list ── */}
       {!isLoading && !loadError && patients.length > 0 && (
-        <>
+        <div ref={listRef} className="space-y-4 pt-1">
+          <div className="flex items-center justify-between">
+            <p className="text-xs text-slate-400">
+              {basketFilter
+                ? `${filteredPatients.length} מטופלים בסל זה`
+                : hasActiveFilters
+                  ? `${filteredPatients.length} מתוך ${patients.length} מטופלים`
+                  : `${patients.length} מטופלים`}
+            </p>
+            {basketFilter && (
+              <button
+                type="button"
+                onClick={() => setBasketFilter(null)}
+                className="text-xs font-medium text-brand-700 hover:underline"
+              >
+                הצג הכל
+              </button>
+            )}
+          </div>
+
           <PatientsFilterBar
             searchValue={searchValue}
             onSearchChange={setSearchValue}
@@ -155,22 +258,13 @@ export default function PatientsScreen() {
             onTreatmentAreaFilterChange={setTreatmentAreaFilter}
           />
 
-          <p className="text-xs text-slate-400">
-            {hasActiveFilters
-              ? `${filteredPatients.length} מתוך ${patients.length} מטופלים`
-              : `${patients.length} מטופלים`}
-          </p>
-
           {hasNoFilterResults ? (
             <div className="flex flex-col items-center gap-2 rounded-xl border border-dashed border-slate-300 bg-white px-6 py-12 text-center">
               <SearchX className="h-6 w-6 text-slate-400" aria-hidden="true" />
               <p className="text-sm text-slate-500">לא נמצאו מטופלים התואמים לחיפוש/סינון.</p>
               <button
                 type="button"
-                onClick={() => {
-                  setSearchValue('')
-                  setTreatmentAreaFilter('')
-                }}
+                onClick={() => { setSearchValue(''); setTreatmentAreaFilter(''); setBasketFilter(null) }}
                 className="text-sm font-medium text-brand-700 hover:underline"
               >
                 איפוס סינון
@@ -188,7 +282,7 @@ export default function PatientsScreen() {
               ))}
             </div>
           )}
-        </>
+        </div>
       )}
 
       {isModalOpen && (
