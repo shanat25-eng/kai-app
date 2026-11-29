@@ -105,11 +105,11 @@ export default function PatientsScreen() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const basketCounts = useMemo(
+  const basketGroups = useMemo(
     () => ({
-      none: patients.filter((p) => p.workflowBucket === 'none').length,
-      draft: patients.filter((p) => p.workflowBucket === 'draft').length,
-      review: patients.filter((p) => p.workflowBucket === 'review').length,
+      none: patients.filter((p) => p.workflowBucket === 'none'),
+      draft: patients.filter((p) => p.workflowBucket === 'draft'),
+      review: patients.filter((p) => p.workflowBucket === 'review'),
     }),
     [patients],
   )
@@ -125,6 +125,11 @@ export default function PatientsScreen() {
   }, [patients, searchValue, treatmentAreaFilter, basketFilter])
 
   function handleBasketClick(key) {
+    const group = basketGroups[key]
+    if (group.length === 1) {
+      openPatientWorkspace(group[0].id)
+      return
+    }
     setBasketFilter((prev) => (prev === key ? null : key))
     setTimeout(() => listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
   }
@@ -185,8 +190,12 @@ export default function PatientsScreen() {
                 <div key={key} className="h-24 animate-pulse rounded-xl border border-slate-200 bg-slate-100" />
               ))
             : BASKETS.map(({ key, Icon, title, subtitle, buttonLabel }) => {
-                const count = basketCounts[key]
+                const group = basketGroups[key]
+                const count = group.length
                 const isActive = basketFilter === key
+                const CHIP_LIMIT = 8
+                const visibleCodes = group.slice(0, CHIP_LIMIT)
+                const overflow = count - CHIP_LIMIT
                 return (
                   <div
                     key={key}
@@ -194,8 +203,8 @@ export default function PatientsScreen() {
                       isActive ? 'border-brand-200 bg-brand-50' : 'border-slate-200 bg-white'
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-4">
-                      <div className="min-w-0">
+                    <div className="flex items-start justify-between gap-4">
+                      <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
                           <Icon
                             className={`h-5 w-5 shrink-0 ${isActive ? 'text-brand-600' : 'text-slate-400'}`}
@@ -213,14 +222,32 @@ export default function PatientsScreen() {
                           </span>
                         </div>
                         <p className="mt-1 text-sm text-slate-500">{subtitle}</p>
+
+                        {count > 0 && (
+                          <div className="mt-3 flex flex-wrap items-center gap-1.5">
+                            {visibleCodes.map((p) => (
+                              <button
+                                key={p.id}
+                                type="button"
+                                onClick={() => openPatientWorkspace(p.id)}
+                                className="rounded-md bg-brand-50 px-2.5 py-0.5 text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-100"
+                              >
+                                {p.displayCode}
+                              </button>
+                            ))}
+                            {overflow > 0 && (
+                              <span className="text-xs text-slate-400">+{overflow} נוספים</span>
+                            )}
+                          </div>
+                        )}
                       </div>
                       <button
                         type="button"
                         onClick={() => handleBasketClick(key)}
                         disabled={count === 0}
-                        className="shrink-0 rounded-lg bg-brand-600 px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-40"
+                        className="mt-0.5 shrink-0 rounded-lg bg-brand-600 px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-40"
                       >
-                        {buttonLabel}
+                        {count === 1 ? buttonLabel : count > 1 ? `${buttonLabel} (${count})` : buttonLabel}
                       </button>
                     </div>
                   </div>
