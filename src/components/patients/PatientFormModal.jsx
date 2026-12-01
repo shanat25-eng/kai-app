@@ -36,6 +36,7 @@ export default function PatientFormModal({ onClose, onSubmit }) {
   const [localForm, setLocalForm] = useState(EMPTY_LOCAL)
   const [errors, setErrors] = useState({})
   const [isSaving, setIsSaving] = useState(false)
+  const [submitError, setSubmitError] = useState(null)
 
   function updateField(field, value) {
     setForm((prev) => {
@@ -90,6 +91,7 @@ export default function PatientFormModal({ onClose, onSubmit }) {
     e.preventDefault()
     if (!validate()) return
     setIsSaving(true)
+    setSubmitError(null)
     try {
       await onSubmit({
         displayCode: form.displayCode.trim(),
@@ -99,6 +101,16 @@ export default function PatientFormModal({ onClose, onSubmit }) {
         isMinor: form.isMinor,
       })
       setStep('details')
+    } catch (err) {
+      console.error('kai: createPatient failed', err)
+      const msg = err?.message ?? ''
+      if (msg.includes('column') && msg.includes('does not exist')) {
+        setSubmitError('שגיאת מסד נתונים: עמודה חסרה — ייתכן שמיגרציות SQL עוד לא הורצו ב-Supabase.')
+      } else if (msg.includes('schema cache') || msg.includes('reload')) {
+        setSubmitError('מסד הנתונים צריך רענון. פתחי Supabase Dashboard → Settings → API → Reload schema cache.')
+      } else {
+        setSubmitError(`שגיאה בשמירת המטופל: ${msg || 'שגיאה לא ידועה'}. בדקי את ה-Console לפרטים.`)
+      }
     } finally {
       setIsSaving(false)
     }
@@ -299,6 +311,13 @@ export default function PatientFormModal({ onClose, onSubmit }) {
             </p>
           )}
         </div>
+
+        {submitError && (
+          <div role="alert" className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700">
+            <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+            <span>{submitError}</span>
+          </div>
+        )}
 
         <div className="flex justify-end gap-2 border-t border-slate-100 pt-4">
           <button
