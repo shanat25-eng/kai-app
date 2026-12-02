@@ -92,6 +92,7 @@ export default function PatientsScreen() {
   const [basketFilter, setBasketFilter] = useState(null)
 
   const [showDone, setShowDone] = useState(false)
+  const [statusTab, setStatusTab] = useState('active')
 
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [deleteCandidate, setDeleteCandidate] = useState(null)
@@ -128,18 +129,25 @@ export default function PatientsScreen() {
     [patients],
   )
 
-  // Active patients (non-done): shown in main grid, affected by search/area/basket filters
+  // Patient list in grid: filtered by statusTab, then by basket/search/area
   const filteredPatients = useMemo(() => {
-    let result = basketFilter
-      ? patients.filter((p) => p.workflowBucket === basketFilter)
-      : patients.filter((p) => p.workflowBucket !== 'done')
+    let result
+    if (basketFilter) {
+      result = patients.filter((p) => p.workflowBucket === basketFilter)
+    } else if (statusTab === 'active') {
+      result = patients.filter((p) => p.workflowBucket !== 'done')
+    } else if (statusTab === 'archive') {
+      result = patients.filter((p) => p.workflowBucket === 'done')
+    } else {
+      result = [...patients]
+    }
     const q = searchValue.trim().toLowerCase()
     return result.filter((p) => {
       const matchSearch = !q || p.displayCode.toLowerCase().includes(q)
       const matchArea = !treatmentAreaFilter || p.treatmentArea === treatmentAreaFilter
       return matchSearch && matchArea
     })
-  }, [patients, searchValue, treatmentAreaFilter, basketFilter])
+  }, [patients, searchValue, treatmentAreaFilter, basketFilter, statusTab])
 
   // Completed patients — always the full list, not affected by search/area
   const donePatients = useMemo(() => patients.filter((p) => p.workflowBucket === 'done'), [patients])
@@ -358,19 +366,35 @@ export default function PatientsScreen() {
       {/* ── Patient list ── */}
       {!isLoading && !loadError && patients.length > 0 && (
         <div ref={listRef} className="space-y-4 pt-1">
-          <div className="flex items-center justify-between">
-            <p className="text-xs text-slate-400">
-              {basketFilter
-                ? `${filteredPatients.length} מטופלים בסל זה`
-                : hasActiveFilters
-                  ? `${filteredPatients.length} מתוך ${patients.filter(p => p.workflowBucket !== 'done').length} מטופלים פעילים`
-                  : `${patients.filter(p => p.workflowBucket !== 'done').length} מטופלים פעילים`}
-            </p>
+          <div className="flex items-center justify-between gap-4">
+            <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
+              {[
+                { key: 'all',     label: 'הכל',    count: patients.length },
+                { key: 'active',  label: 'פעילים',  count: patients.filter((p) => p.workflowBucket !== 'done').length },
+                { key: 'archive', label: 'ארכיון',  count: donePatients.length },
+              ].map(({ key, label, count }) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => { setStatusTab(key); setBasketFilter(null) }}
+                  className={`rounded-lg px-4 py-1.5 text-base font-semibold transition-colors ${
+                    statusTab === key
+                      ? 'bg-white text-brand-700 shadow-sm'
+                      : 'text-slate-500 hover:text-slate-800'
+                  }`}
+                >
+                  {label}
+                  <span className={`mr-1.5 text-sm ${statusTab === key ? 'text-brand-500' : 'text-slate-400'}`}>
+                    ({count})
+                  </span>
+                </button>
+              ))}
+            </div>
             {basketFilter && (
               <button
                 type="button"
                 onClick={() => setBasketFilter(null)}
-                className="text-xs font-medium text-brand-700 hover:underline"
+                className="text-sm font-medium text-brand-700 hover:underline"
               >
                 הצג הכל
               </button>
@@ -409,8 +433,8 @@ export default function PatientsScreen() {
             </div>
           )}
 
-          {/* ── Done patients (collapsible) ── */}
-          {!basketFilter && donePatients.length > 0 && (
+          {/* ── Done patients (collapsible) — hidden when archive tab is active ── */}
+          {!basketFilter && statusTab !== 'archive' && donePatients.length > 0 && (
             <div className="border-t border-slate-100 pt-4">
               <button
                 type="button"
