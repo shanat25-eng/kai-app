@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import {
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Loader2,
   Mic,
   Plus,
-  Square,
   Trash2,
   X,
 } from 'lucide-react'
@@ -59,9 +60,107 @@ const TYPE_CONFIG = {
   completion: { label: 'השלמה',   bg: 'bg-green-100', text: 'text-green-700', border: 'border-green-200', dot: 'bg-green-500' },
 }
 
+const TEMPLATES = [
+  {
+    category: 'טיפולים',
+    items: [
+      { text: 'פגישת טיפול',         type: 'meeting' },
+      { text: 'הערכה / אבחון',        type: 'meeting' },
+      { text: 'פגישת קליטה',          type: 'meeting' },
+      { text: 'פגישה קבוצתית',        type: 'meeting' },
+      { text: 'כתיבת סיכום מפגש',     type: 'completion' },
+    ],
+  },
+  {
+    category: 'מסמכים',
+    items: [
+      { text: 'השלמת טופס הסכמה',           type: 'completion' },
+      { text: 'השלמת טופס אנמנזה',          type: 'completion' },
+      { text: 'קבלת חתימת הורה',            type: 'completion' },
+      { text: 'שליחת דוח / סיכום',          type: 'completion' },
+      { text: 'סריקת מסמך וצירוף לתיק',     type: 'completion' },
+      { text: 'עדכון תיק מטופל',             type: 'completion' },
+    ],
+  },
+  {
+    category: 'שיחה עם הורים',
+    items: [
+      { text: 'התקשרות להורה',          type: 'reminder' },
+      { text: 'שליחת וואטסאפ להורה',    type: 'reminder' },
+      { text: 'פגישת הדרכת הורים',      type: 'meeting' },
+      { text: 'עדכון הורה על התקדמות',  type: 'reminder' },
+      { text: 'תיאום פגישה עם הורה',    type: 'reminder' },
+    ],
+  },
+  {
+    category: 'טיפול בפניות',
+    items: [
+      { text: 'חזרה לפנייה חדשה',        type: 'reminder' },
+      { text: 'בדיקת פנייה ממתינה',      type: 'reminder' },
+      { text: 'אישור / דחיית פנייה',     type: 'reminder' },
+      { text: 'תיאום מטופל חדש',         type: 'reminder' },
+      { text: 'מענה להודעת מטופל',       type: 'reminder' },
+    ],
+  },
+  {
+    category: 'אחר',
+    items: [
+      { text: 'הכנת חומרים לפגישה',          type: 'reminder' },
+      { text: 'הכנת תוכנית טיפול',           type: 'completion' },
+      { text: 'מעקב אחר תשלום',              type: 'reminder' },
+      { text: 'תיאום עם גן / בית-ספר',      type: 'reminder' },
+      { text: 'הזמנת ציוד / חומרים',        type: 'reminder' },
+    ],
+  },
+]
+
 // ---------------------------------------------------------------------------
 // Sub-components
 // ---------------------------------------------------------------------------
+
+function TemplatePicker({ onAdd }) {
+  const [openCat, setOpenCat] = useState(null)
+
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-2">
+      <p className="text-base font-semibold text-slate-600 mb-1">בחרי מהרשימה המהירה:</p>
+      {TEMPLATES.map(({ category, items }) => {
+        const isOpen = openCat === category
+        return (
+          <div key={category} className="rounded-xl border border-slate-100">
+            <button
+              type="button"
+              onClick={() => setOpenCat(isOpen ? null : category)}
+              className="flex w-full items-center justify-between gap-2 px-4 py-2.5 text-base font-medium text-slate-700 hover:bg-slate-50 rounded-xl"
+            >
+              {category}
+              {isOpen
+                ? <ChevronUp className="h-4 w-4 text-slate-400" aria-hidden="true" />
+                : <ChevronDown className="h-4 w-4 text-slate-400" aria-hidden="true" />}
+            </button>
+            {isOpen && (
+              <div className="flex flex-wrap gap-2 px-4 pb-3 pt-1">
+                {items.map((tpl) => {
+                  const c = TYPE_CONFIG[tpl.type]
+                  return (
+                    <button
+                      key={tpl.text}
+                      type="button"
+                      onClick={() => onAdd({ id: newId(), text: tpl.text, type: tpl.type, time: null, done: false, autoId: null })}
+                      className={`rounded-full border px-3 py-1.5 text-base font-medium transition-colors hover:opacity-80 ${c.bg} ${c.text} ${c.border}`}
+                    >
+                      {tpl.text}
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        )
+      })}
+    </div>
+  )
+}
 
 function TypePill({ type }) {
   const c = TYPE_CONFIG[type] ?? TYPE_CONFIG.reminder
@@ -429,13 +528,16 @@ export default function HomeScreen() {
         </div>
       )}
 
-      {/* Manual add form */}
+      {/* Template picker + manual form */}
       {showAddForm && micState === 'idle' && (
-        <AddItemForm
-          onAdd={addItem}
-          onCancel={() => setShowAddForm(false)}
-          autoFocus
-        />
+        <div className="space-y-3">
+          <TemplatePicker onAdd={(item) => { addItem(item) }} />
+          <AddItemForm
+            onAdd={addItem}
+            onCancel={() => setShowAddForm(false)}
+            autoFocus={false}
+          />
+        </div>
       )}
 
       {/* Pending items */}
