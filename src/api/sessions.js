@@ -35,6 +35,21 @@ export async function getSession(id) {
  * @param {{patientId: string, sessionDate: string, inputMethod: import('../types/entities').InputMethod, sourceText: string}} data
  * @param {string} clinicianId
  */
+export async function listTodaySessions() {
+  const today = new Date().toISOString().split('T')[0]
+  const { data, error } = await supabase
+    .from('sessions')
+    .select('*, patient:patient_id(id, display_code, treatment_area)')
+    .eq('session_date', today)
+    .order('created_at')
+  if (error) throw error
+  return (data ?? []).map((row) => ({
+    ...toApp(row),
+    patientCode: row.patient?.display_code ?? null,
+    treatmentArea: row.patient?.treatment_area ?? null,
+  }))
+}
+
 export async function createSession(data, clinicianId) {
   const { data: row, error } = await supabase
     .from('sessions')

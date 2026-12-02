@@ -11,6 +11,7 @@ import { createContext, useContext, useState } from 'react'
 // שניהם דורשים selectedPatientId (יופיע להם fallback ידידותי אם אין) — לכן
 // setActiveView לא מאפס את selectedPatientId כשעוברים ביניהם.
 export const VIEWS = {
+  HOME: 'home',
   PATIENTS: 'patients',
   PATIENT_WORKSPACE: 'patient_workspace',
   CREATE_SESSION_SUMMARY: 'create_session_summary',
@@ -33,7 +34,7 @@ const PATIENT_SCOPED_VIEWS = new Set([
 const AppViewContext = createContext(null)
 
 export function AppViewProvider({ children }) {
-  const [activeView, setActiveViewInternal] = useState(VIEWS.PATIENTS)
+  const [activeView, setActiveViewInternal] = useState(VIEWS.HOME)
   // ה-ID הפנימי של המטופל הנבחר לצורך מסך העבודה. לעולם לא מוצג
   // כזהות "נראית" של המטופל — displayCode הוא הזהות היחידה שמוצגת.
   const [selectedPatientId, setSelectedPatientId] = useState(null)
