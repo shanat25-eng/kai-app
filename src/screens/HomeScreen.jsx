@@ -1,124 +1,198 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
-  AlertTriangle,
-  Calendar,
+  Check,
   CheckCircle2,
-  CircleAlert,
-  Play,
-  UserRoundPlus,
+  Loader2,
+  Mic,
+  Plus,
+  Square,
+  Trash2,
+  X,
 } from 'lucide-react'
-import { useAppView } from '../context/AppViewContext'
-import { listTodaySessions } from '../api/sessions'
+import { apiUpload } from '../api/client'
 import { supabase } from '../api/supabaseClient'
 import { DOCUMENT_STATUS } from '../constants/documentStatus'
 import { DOCUMENT_TYPE_CONFIG } from '../constants/documentType'
-import PatientFormModal from '../components/patients/PatientFormModal'
-
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000
 
 // ---------------------------------------------------------------------------
-// Basket shell
+// Helpers
 // ---------------------------------------------------------------------------
 
-function Basket({ color, Icon, title, badge, children, empty }) {
-  const colors = {
-    green: {
-      header: 'bg-green-50 border-green-200',
-      title: 'text-green-800',
-      icon: 'text-green-600',
-      badge: 'bg-green-100 text-green-800',
-      border: 'border-green-200',
-    },
-    yellow: {
-      header: 'bg-amber-50 border-amber-200',
-      title: 'text-amber-800',
-      icon: 'text-amber-600',
-      badge: 'bg-amber-100 text-amber-800',
-      border: 'border-amber-200',
-    },
-    red: {
-      header: 'bg-red-50 border-red-200',
-      title: 'text-red-800',
-      icon: 'text-red-600',
-      badge: 'bg-red-100 text-red-800',
-      border: 'border-red-200',
-    },
+function todayKey() {
+  return new Date().toISOString().split('T')[0]
+}
+
+function todayLabel() {
+  return new Date().toLocaleDateString('he-IL', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+  })
+}
+
+function storageKey() {
+  return `kai-daily-list-${todayKey()}`
+}
+
+function loadItems() {
+  try {
+    return JSON.parse(localStorage.getItem(storageKey()) ?? '[]')
+  } catch {
+    return []
   }
-  const c = colors[color]
-  const isEmpty = !children || (Array.isArray(children) && children.length === 0)
+}
+
+function saveItems(items) {
+  try {
+    localStorage.setItem(storageKey(), JSON.stringify(items))
+  } catch {}
+}
+
+function newId() {
+  return crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`
+}
+
+const TYPE_CONFIG = {
+  meeting:    { label: 'מפגש',    bg: 'bg-blue-100',  text: 'text-blue-700',  border: 'border-blue-200',  dot: 'bg-blue-500' },
+  reminder:   { label: 'תזכורת',  bg: 'bg-amber-100', text: 'text-amber-700', border: 'border-amber-200', dot: 'bg-amber-500' },
+  completion: { label: 'השלמה',   bg: 'bg-green-100', text: 'text-green-700', border: 'border-green-200', dot: 'bg-green-500' },
+}
+
+// ---------------------------------------------------------------------------
+// Sub-components
+// ---------------------------------------------------------------------------
+
+function TypePill({ type }) {
+  const c = TYPE_CONFIG[type] ?? TYPE_CONFIG.reminder
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-sm font-medium ${c.bg} ${c.text} ${c.border}`}>
+      <span className={`h-1.5 w-1.5 rounded-full ${c.dot}`} />
+      {c.label}
+    </span>
+  )
+}
+
+function AddItemForm({ initialText = '', onAdd, onCancel, autoFocus }) {
+  const [text, setText] = useState(initialText)
+  const [type, setType] = useState('meeting')
+  const [time, setTime] = useState('')
+  const inputRef = useRef(null)
+
+  useEffect(() => {
+    if (autoFocus) inputRef.current?.focus()
+  }, [autoFocus])
+
+  function handleSubmit(e) {
+    e.preventDefault()
+    const trimmed = text.trim()
+    if (!trimmed) return
+    onAdd({ id: newId(), text: trimmed, type, time: time || null, done: false, autoId: null })
+    setText('')
+    setTime('')
+    setType('meeting')
+  }
 
   return (
-    <section className={`overflow-hidden rounded-2xl border ${c.border} bg-white shadow-sm`}>
-      <div className={`flex items-center justify-between border-b px-6 py-4 ${c.header}`}>
-        <div className="flex items-center gap-3">
-          <Icon className={`h-6 w-6 ${c.icon}`} aria-hidden="true" />
-          <h2 className={`text-xl font-bold ${c.title}`}>{title}</h2>
+    <form onSubmit={handleSubmit} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
+      <input
+        ref={inputRef}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="מה להוסיף?"
+        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-lg text-slate-800 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20"
+        dir="rtl"
+      />
+      <div className="flex flex-wrap items-center gap-3">
+        {/* Type selector */}
+        <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
+          {Object.entries(TYPE_CONFIG).map(([key, cfg]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => setType(key)}
+              className={`rounded-lg px-3 py-1.5 text-base font-medium transition-colors ${
+                type === key ? `${cfg.bg} ${cfg.text}` : 'text-slate-500 hover:text-slate-800'
+              }`}
+            >
+              {cfg.label}
+            </button>
+          ))}
         </div>
-        {badge && (
-          <span className={`rounded-full px-3 py-1 text-base font-semibold ${c.badge}`}>
-            {badge}
-          </span>
-        )}
-      </div>
-      <div className="divide-y divide-slate-100">
-        {isEmpty ? (
-          <p className="px-6 py-5 text-base text-slate-400">{empty}</p>
-        ) : (
-          children
-        )}
-      </div>
-    </section>
-  )
-}
 
-// ---------------------------------------------------------------------------
-// Row components
-// ---------------------------------------------------------------------------
+        {/* Time */}
+        <input
+          type="time"
+          value={time}
+          onChange={(e) => setTime(e.target.value)}
+          className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-base text-slate-700 focus:border-brand-500 focus:outline-none"
+        />
 
-function SessionRow({ session, onStart }) {
-  return (
-    <div className="flex items-center justify-between gap-4 px-6 py-4">
-      <div className="flex flex-col gap-1">
-        <span className="text-lg font-bold text-slate-800">{session.patientCode ?? '—'}</span>
-        {session.treatmentArea && (
-          <span className="text-base text-slate-500">{session.treatmentArea}</span>
-        )}
-      </div>
-      <button
-        type="button"
-        onClick={onStart}
-        className="flex shrink-0 items-center gap-2 rounded-xl bg-brand-600 px-5 py-3 text-base font-semibold text-white transition-colors hover:bg-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-600 focus:ring-offset-2"
-      >
-        <Play className="h-5 w-5" aria-hidden="true" />
-        התחל מפגש
-      </button>
-    </div>
-  )
-}
-
-function DocRow({ doc, urgent, onComplete }) {
-  const typeLabel = DOCUMENT_TYPE_CONFIG[doc.document_type]?.label ?? 'מסמך'
-  const patientCode = doc.patient?.display_code ?? '—'
-  const daysOld = Math.floor((Date.now() - new Date(doc.created_at).getTime()) / (1000 * 60 * 60 * 24))
-
-  return (
-    <div className="flex items-center justify-between gap-4 px-6 py-4">
-      <div className="flex flex-col gap-1">
-        <span className="text-lg font-bold text-slate-800">{patientCode}</span>
-        <span className="text-base text-slate-500">
-          {typeLabel}
-          {urgent && daysOld > 0 && (
-            <span className="mr-2 text-red-600 font-semibold">· לפני {daysOld} ימים</span>
+        <div className="flex gap-2 mr-auto">
+          {onCancel && (
+            <button
+              type="button"
+              onClick={onCancel}
+              className="rounded-xl border border-slate-200 px-4 py-2 text-base font-medium text-slate-600 hover:bg-slate-50"
+            >
+              ביטול
+            </button>
           )}
-        </span>
+          <button
+            type="submit"
+            disabled={!text.trim()}
+            className="flex items-center gap-2 rounded-xl bg-brand-600 px-5 py-2.5 text-base font-semibold text-white transition-colors hover:bg-brand-700 disabled:opacity-40"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            הוסף
+          </button>
+        </div>
       </div>
+    </form>
+  )
+}
+
+function TodoItem({ item, onToggle, onDelete }) {
+  const c = TYPE_CONFIG[item.type] ?? TYPE_CONFIG.reminder
+  return (
+    <div className={`flex items-center gap-3 rounded-xl border px-4 py-3 transition-colors ${
+      item.done ? 'border-slate-100 bg-slate-50' : `border-slate-200 bg-white`
+    }`}>
+      {/* Checkbox */}
       <button
         type="button"
-        onClick={onComplete}
-        className="flex shrink-0 items-center gap-2 rounded-xl bg-brand-600 px-5 py-3 text-base font-semibold text-white transition-colors hover:bg-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-600 focus:ring-offset-2"
+        onClick={onToggle}
+        aria-label={item.done ? 'סמן כלא-בוצע' : 'סמן כבוצע'}
+        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 transition-colors ${
+          item.done
+            ? 'border-success-500 bg-success-500 text-white'
+            : `${c.border} bg-white hover:${c.bg}`
+        }`}
       >
-        <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
-        השלם עכשיו
+        {item.done && <Check className="h-4 w-4" aria-hidden="true" />}
+      </button>
+
+      {/* Text + meta */}
+      <div className="min-w-0 flex-1">
+        <p className={`text-lg leading-snug ${item.done ? 'text-slate-400 line-through' : 'text-slate-800'}`}>
+          {item.text}
+        </p>
+        <div className="mt-1 flex flex-wrap items-center gap-2">
+          <TypePill type={item.type} />
+          {item.time && (
+            <span className="text-sm text-slate-400">{item.time}</span>
+          )}
+        </div>
+      </div>
+
+      {/* Delete */}
+      <button
+        type="button"
+        onClick={onDelete}
+        aria-label="מחק פריט"
+        className="shrink-0 rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-red-50 hover:text-red-500"
+      >
+        <X className="h-5 w-5" aria-hidden="true" />
       </button>
     </div>
   )
@@ -129,128 +203,278 @@ function DocRow({ doc, urgent, onComplete }) {
 // ---------------------------------------------------------------------------
 
 export default function HomeScreen() {
-  const { openPatientWorkspace, openDocumentByPatient } = useAppView()
-  const [todaySessions, setTodaySessions] = useState([])
-  const [incompleteDocs, setIncompleteDocs] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [showNewPatient, setShowNewPatient] = useState(false)
+  const [items, setItems] = useState(loadItems)
+  const [showAddForm, setShowAddForm] = useState(false)
 
+  // Mic state: 'idle' | 'recording' | 'transcribing' | 'confirming'
+  const [micState, setMicState] = useState('idle')
+  const [micError, setMicError]   = useState(null)
+  const [transcript, setTranscript] = useState('')
+
+  const mediaRecorderRef = useRef(null)
+  const audioChunksRef   = useRef([])
+
+  // Persist to localStorage whenever items change
+  useEffect(() => { saveItems(items) }, [items])
+
+  // Auto-inject "completion" items from incomplete documents (once per mount)
   useEffect(() => {
-    async function load() {
-      const [sessionsResult, docsResult] = await Promise.allSettled([
-        listTodaySessions(),
-        supabase
+    async function injectMissingDocs() {
+      try {
+        const { data } = await supabase
           .from('documents')
-          .select('id, patient_id, document_type, status, created_at, patient:patient_id(id, display_code)')
+          .select('id, document_type, patient:patient_id(display_code)')
           .neq('status', DOCUMENT_STATUS.APPROVED)
-          .order('created_at', { ascending: false }),
-      ])
+        if (!data?.length) return
 
-      if (sessionsResult.status === 'fulfilled') {
-        setTodaySessions(sessionsResult.value)
+        setItems((prev) => {
+          const existingAutoIds = new Set(prev.map((i) => i.autoId).filter(Boolean))
+          const toAdd = data
+            .filter((doc) => !existingAutoIds.has(doc.id))
+            .map((doc) => ({
+              id: newId(),
+              autoId: doc.id,
+              text: `השלמת ${DOCUMENT_TYPE_CONFIG[doc.document_type]?.label ?? 'מסמך'} — ${doc.patient?.display_code ?? '—'}`,
+              type: 'completion',
+              time: null,
+              done: false,
+            }))
+          if (!toAdd.length) return prev
+          const updated = [...prev, ...toAdd]
+          saveItems(updated)
+          return updated
+        })
+      } catch {
+        // silent — daily list works even without Supabase data
       }
-      if (docsResult.status === 'fulfilled' && !docsResult.value.error) {
-        setIncompleteDocs(docsResult.value.data ?? [])
-      }
-      setLoading(false)
     }
-    load()
+    injectMissingDocs()
   }, [])
 
-  const { urgentDocs, normalDocs } = useMemo(() => {
-    const cutoff = Date.now() - SEVEN_DAYS_MS
-    return {
-      urgentDocs: incompleteDocs.filter((d) => new Date(d.created_at).getTime() < cutoff),
-      normalDocs: incompleteDocs.filter((d) => new Date(d.created_at).getTime() >= cutoff),
-    }
-  }, [incompleteDocs])
+  // ---------------------------------------------------------------------------
+  // Item actions
+  // ---------------------------------------------------------------------------
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-24">
-        <span className="text-lg text-slate-400">טוען...</span>
-      </div>
-    )
+  function addItem(item) {
+    setItems((prev) => {
+      const updated = [...prev, item]
+      saveItems(updated)
+      return updated
+    })
+    setShowAddForm(false)
   }
 
+  function toggleItem(id) {
+    setItems((prev) => {
+      const updated = prev.map((i) => i.id === id ? { ...i, done: !i.done } : i)
+      saveItems(updated)
+      return updated
+    })
+  }
+
+  function deleteItem(id) {
+    setItems((prev) => {
+      const updated = prev.filter((i) => i.id !== id)
+      saveItems(updated)
+      return updated
+    })
+  }
+
+  // ---------------------------------------------------------------------------
+  // Microphone
+  // ---------------------------------------------------------------------------
+
+  async function startRecording() {
+    setMicError(null)
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
+      audioChunksRef.current = []
+      const mediaRecorder = new MediaRecorder(stream)
+
+      mediaRecorder.ondataavailable = (e) => {
+        if (e.data.size > 0) audioChunksRef.current.push(e.data)
+      }
+
+      mediaRecorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop())
+        const mime = mediaRecorder.mimeType || 'audio/webm'
+        const blob = new Blob(audioChunksRef.current, { type: mime })
+        if (blob.size === 0) {
+          setMicError('לא נקלט קול. בדקי שהמיקרופון מחובר.')
+          setMicState('idle')
+          return
+        }
+        setMicState('transcribing')
+        try {
+          const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm'
+          const fd = new FormData()
+          fd.append('file', blob, `rec.${ext}`)
+          const { transcript: text } = await apiUpload('/transcribe', fd)
+          setTranscript(text)
+          setMicState('confirming')
+        } catch (err) {
+          setMicError(`התמלול נכשל: ${err.message}`)
+          setMicState('idle')
+        }
+      }
+
+      mediaRecorder.start(250)
+      mediaRecorderRef.current = mediaRecorder
+      setMicState('recording')
+    } catch {
+      setMicError('לא ניתן לגשת למיקרופון — בדקי הרשאות.')
+      setMicState('idle')
+    }
+  }
+
+  function stopRecording() {
+    mediaRecorderRef.current?.stop()
+  }
+
+  function confirmTranscript(item) {
+    addItem(item)
+    setTranscript('')
+    setMicState('idle')
+    setMicError(null)
+  }
+
+  function cancelTranscript() {
+    setTranscript('')
+    setMicState('idle')
+    setMicError(null)
+  }
+
+  // ---------------------------------------------------------------------------
+  // Derived
+  // ---------------------------------------------------------------------------
+
+  const pending = items.filter((i) => !i.done)
+  const done    = items.filter((i) => i.done)
+
+  // ---------------------------------------------------------------------------
+  // Render
+  // ---------------------------------------------------------------------------
+
   return (
-    <>
-      {/* Top action bar */}
-      <div className="mb-8 flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-slate-800">k.ai — קלינאית תקשורת</h1>
-          <p className="mt-1 text-base text-slate-500">
-            {new Date().toLocaleDateString('he-IL', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
-          </p>
+    <div className="mx-auto max-w-2xl space-y-6" dir="rtl">
+      {/* Header */}
+      <div>
+        <h1 className="text-2xl font-extrabold text-slate-800">רשימת היום</h1>
+        <p className="mt-0.5 text-base text-slate-500">{todayLabel()}</p>
+      </div>
+
+      {/* Action bar */}
+      <div className="flex items-center gap-3">
+        {/* Microphone */}
+        {micState === 'idle' && (
+          <button
+            type="button"
+            onClick={startRecording}
+            className="flex flex-1 items-center justify-center gap-3 rounded-2xl bg-brand-600 px-6 py-4 text-lg font-bold text-white shadow-sm transition-colors hover:bg-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-600 focus:ring-offset-2"
+          >
+            <Mic className="h-6 w-6" aria-hidden="true" />
+            דברי ואוסיף לרשימה
+          </button>
+        )}
+
+        {micState === 'recording' && (
+          <button
+            type="button"
+            onClick={stopRecording}
+            className="flex flex-1 items-center justify-center gap-3 rounded-2xl bg-red-600 px-6 py-4 text-lg font-bold text-white shadow-sm transition-colors hover:bg-red-700 animate-pulse"
+          >
+            <span className="h-3 w-3 rounded-full bg-white" />
+            מקליט... לחצי לעצור
+          </button>
+        )}
+
+        {micState === 'transcribing' && (
+          <div className="flex flex-1 items-center justify-center gap-3 rounded-2xl border border-slate-200 bg-white px-6 py-4 text-lg font-medium text-slate-500">
+            <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+            ממלל...
+          </div>
+        )}
+
+        {/* Manual add button — only when form closed and mic idle */}
+        {micState === 'idle' && !showAddForm && (
+          <button
+            type="button"
+            onClick={() => setShowAddForm(true)}
+            aria-label="הוסף פריט ידנית"
+            className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-white text-slate-400 transition-colors hover:border-brand-400 hover:text-brand-600"
+          >
+            <Plus className="h-6 w-6" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+
+      {/* Mic error */}
+      {micError && (
+        <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-base text-red-700">
+          {micError}
+        </p>
+      )}
+
+      {/* Transcript confirmation */}
+      {micState === 'confirming' && (
+        <div className="rounded-2xl border border-brand-200 bg-brand-50 p-5 space-y-4">
+          <p className="text-base font-semibold text-brand-800">מה שמעתי:</p>
+          <p className="text-lg text-slate-800 leading-relaxed">{transcript}</p>
+          <AddItemForm
+            initialText={transcript}
+            onAdd={confirmTranscript}
+            onCancel={cancelTranscript}
+            autoFocus={false}
+          />
         </div>
-        <button
-          type="button"
-          onClick={() => setShowNewPatient(true)}
-          className="flex items-center gap-2 rounded-xl bg-brand-600 px-6 py-3 text-lg font-bold text-white shadow-sm transition-colors hover:bg-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-600 focus:ring-offset-2"
-        >
-          <UserRoundPlus className="h-5 w-5" aria-hidden="true" />
-          + מטופל חדש
-        </button>
-      </div>
+      )}
 
-      {/* Baskets */}
-      <div className="space-y-6">
-        <Basket
-          color="green"
-          Icon={Calendar}
-          title="מה לעשות היום"
-          badge={todaySessions.length > 0 ? `${todaySessions.length} מפגשים` : null}
-          empty="אין מפגשים היום"
-        >
-          {todaySessions.map((session) => (
-            <SessionRow
-              key={session.id}
-              session={session}
-              onStart={() => openPatientWorkspace(session.patientId)}
-            />
-          ))}
-        </Basket>
-
-        <Basket
-          color="yellow"
-          Icon={CircleAlert}
-          title="מה חסר"
-          badge={normalDocs.length > 0 ? `חסר: ${normalDocs.length} פריטים` : null}
-          empty="הכל מסודר, אין פריטים חסרים"
-        >
-          {normalDocs.map((doc) => (
-            <DocRow
-              key={doc.id}
-              doc={doc}
-              onComplete={() => openDocumentByPatient(doc.patient_id, doc.id)}
-            />
-          ))}
-        </Basket>
-
-        <Basket
-          color="red"
-          Icon={AlertTriangle}
-          title="אל תחמיצי — דחוף"
-          badge={urgentDocs.length > 0 ? `${urgentDocs.length} דחופים` : null}
-          empty="הכל תקין, אין פריטים דחופים"
-        >
-          {urgentDocs.map((doc) => (
-            <DocRow
-              key={doc.id}
-              doc={doc}
-              urgent
-              onComplete={() => openDocumentByPatient(doc.patient_id, doc.id)}
-            />
-          ))}
-        </Basket>
-      </div>
-
-      {showNewPatient && (
-        <PatientFormModal
-          onClose={() => setShowNewPatient(false)}
-          onSubmit={() => setShowNewPatient(false)}
+      {/* Manual add form */}
+      {showAddForm && micState === 'idle' && (
+        <AddItemForm
+          onAdd={addItem}
+          onCancel={() => setShowAddForm(false)}
+          autoFocus
         />
       )}
-    </>
+
+      {/* Pending items */}
+      {pending.length === 0 && done.length === 0 && (
+        <div className="rounded-2xl border border-dashed border-slate-200 bg-white px-6 py-12 text-center">
+          <p className="text-lg text-slate-400">הרשימה ריקה — לחצי על המיקרופון או + כדי להתחיל</p>
+        </div>
+      )}
+
+      {pending.length > 0 && (
+        <div className="space-y-2">
+          {pending.map((item) => (
+            <TodoItem
+              key={item.id}
+              item={item}
+              onToggle={() => toggleItem(item.id)}
+              onDelete={() => deleteItem(item.id)}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Done section */}
+      {done.length > 0 && (
+        <div className="space-y-2">
+          <div className="flex items-center gap-2 pb-1">
+            <CheckCircle2 className="h-5 w-5 text-success-600" aria-hidden="true" />
+            <span className="text-base font-semibold text-success-700">בוצע ({done.length})</span>
+          </div>
+          {done.map((item) => (
+            <TodoItem
+              key={item.id}
+              item={item}
+              onToggle={() => toggleItem(item.id)}
+              onDelete={() => deleteItem(item.id)}
+            />
+          ))}
+        </div>
+      )}
+    </div>
   )
 }
