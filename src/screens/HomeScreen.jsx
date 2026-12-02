@@ -119,7 +119,7 @@ const TEMPLATES = [
 // ---------------------------------------------------------------------------
 
 function TemplatePicker({ onAdd }) {
-  const [openCat, setOpenCat] = useState(null)
+  const [openCat, setOpenCat] = useState(TEMPLATES[0].category)
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-2">
@@ -531,7 +531,13 @@ export default function HomeScreen() {
       {/* Template picker + manual form */}
       {showAddForm && micState === 'idle' && (
         <div className="space-y-3">
-          <TemplatePicker onAdd={(item) => { addItem(item) }} />
+          <TemplatePicker onAdd={(item) => {
+            setItems((prev) => {
+              const updated = [...prev, item]
+              saveItems(updated)
+              return updated
+            })
+          }} />
           <AddItemForm
             onAdd={addItem}
             onCancel={() => setShowAddForm(false)}
