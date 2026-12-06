@@ -35,6 +35,7 @@ export default {
       },
       fontFamily: {
         sans: ['Heebo', 'system-ui', 'sans-serif'],
+        heading: ['"Varela Round"', 'Heebo', 'system-ui', 'sans-serif'],
       },
       fontSize: {
         xs:   ['13px', { lineHeight: '20px' }],

@@ -82,6 +82,7 @@ export default function DocumentsScreen() {
           />
           <input
             type="text"
+            aria-label="חיפוש לפי קוד מטופל או תוכן"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="חיפוש לפי קוד מטופל או תוכן..."

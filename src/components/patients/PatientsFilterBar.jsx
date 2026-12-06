@@ -19,6 +19,7 @@ export default function PatientsFilterBar({
         />
         <input
           type="text"
+          aria-label="חיפוש לפי קוד מטופל"
           value={searchValue}
           onChange={(e) => onSearchChange(e.target.value)}
           placeholder="חיפוש לפי קוד מטופל..."
@@ -27,6 +28,7 @@ export default function PatientsFilterBar({
       </div>
 
       <select
+        aria-label="סינון לפי תחום טיפול"
         value={treatmentAreaFilter}
         onChange={(e) => onTreatmentAreaFilterChange(e.target.value)}
         className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 sm:w-56"

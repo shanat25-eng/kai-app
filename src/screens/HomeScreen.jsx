@@ -196,6 +196,7 @@ function AddItemForm({ initialText = '', onAdd, onCancel, autoFocus }) {
     <form onSubmit={handleSubmit} className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm space-y-3">
       <input
         ref={inputRef}
+        aria-label="פריט חדש לרשימת היום"
         value={text}
         onChange={(e) => setText(e.target.value)}
         placeholder="מה להוסיף?"
