@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowRight, CheckCircle2, Mic, TriangleAlert } from 'lucide-react'
+import { ArrowRight, CheckCircle2, Mic, Trash2, TriangleAlert } from 'lucide-react'
 import { useAppView } from '../context/AppViewContext'
 import { useAuth } from '../context/AuthContext'
-import { getPatient } from '../api/patients'
+import { getPatient, deletePatient } from '../api/patients'
 import { hasConsentFile } from '../api/patientFiles'
 import { getRecordingConsent } from '../api/consent'
 import { formatDate } from '../utils/formatDate'
@@ -34,6 +34,9 @@ export default function PatientWorkspaceScreen() {
   const [needsConsent, setNeedsConsent] = useState(false)
   const [recordingConsent, setRecordingConsent] = useState(null) // null = unknown, false = missing, object = active
   const [showConsentModal, setShowConsentModal] = useState(false)
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
+  const [isDeleting, setIsDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState(null)
   const filesSectionRef = useRef(null)
 
   useEffect(() => {
@@ -181,6 +184,18 @@ export default function PatientWorkspaceScreen() {
           </div>
           <PatientDocumentHistory patientId={patient.id} />
 
+          {/* Delete patient */}
+          <div className="border-t border-slate-100 pt-4">
+            <button
+              type="button"
+              onClick={() => { setDeleteError(null); setShowDeleteConfirm(true) }}
+              className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-5 py-3 text-base font-semibold text-red-700 transition-colors hover:bg-red-100 focus:outline-none focus:ring-2 focus:ring-red-400"
+            >
+              <Trash2 className="h-5 w-5" aria-hidden="true" />
+              מחק מטופל
+            </button>
+          </div>
+
           {showConsentModal && (
             <RecordingConsentModal
               patientId={patient.id}
@@ -188,6 +203,64 @@ export default function PatientWorkspaceScreen() {
               onConsented={(row) => { setRecordingConsent(row); setShowConsentModal(false) }}
               onClose={() => setShowConsentModal(false)}
             />
+          )}
+
+          {showDeleteConfirm && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="ws-delete-title"
+              className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+              onClick={(e) => { if (e.target === e.currentTarget && !isDeleting) setShowDeleteConfirm(false) }}
+            >
+              <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-xl">
+                <div className="mb-4 flex items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-red-100">
+                    <TriangleAlert className="h-5 w-5 text-red-600" aria-hidden="true" />
+                  </div>
+                  <h2 id="ws-delete-title" className="text-lg font-bold text-slate-900">מחיקת מטופל</h2>
+                </div>
+
+                <p className="mb-1 text-base text-slate-700">
+                  האם את בטוחה? מחיקה היא סופית ותמחק את כל המסמכים של המטופל{' '}
+                  <span className="font-semibold">{patient.displayCode}</span>.
+                </p>
+                <p className="mb-5 text-sm text-slate-500">לא ניתן לשחזר.</p>
+
+                {deleteError && (
+                  <p className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{deleteError}</p>
+                )}
+
+                <div className="flex gap-3">
+                  <button
+                    type="button"
+                    disabled={isDeleting}
+                    onClick={async () => {
+                      setIsDeleting(true)
+                      setDeleteError(null)
+                      try {
+                        await deletePatient(patient.id, clinician.id)
+                        closePatientWorkspace()
+                      } catch (err) {
+                        setDeleteError('המחיקה נכשלה. נסי שוב.')
+                        setIsDeleting(false)
+                      }
+                    }}
+                    className="flex-1 rounded-xl bg-red-600 px-4 py-3 text-base font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-60"
+                  >
+                    {isDeleting ? 'מוחק…' : 'כן, מחק'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isDeleting}
+                    onClick={() => setShowDeleteConfirm(false)}
+                    className="flex-1 rounded-xl border border-slate-200 bg-white px-4 py-3 text-base font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60"
+                  >
+                    ביטול
+                  </button>
+                </div>
+              </div>
+            </div>
           )}
         </>
       )}

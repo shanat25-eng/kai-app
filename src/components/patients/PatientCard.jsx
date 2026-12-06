@@ -1,6 +1,46 @@
-import { Calendar, FileText, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Calendar, FileText, MoreHorizontal, Trash2 } from 'lucide-react'
 import { formatDate } from '../../utils/formatDate'
 import StatusBadge from '../common/StatusBadge'
+
+function CardMenu({ displayCode, onDelete }) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef(null)
+
+  useEffect(() => {
+    if (!open) return
+    function close(e) {
+      if (ref.current && !ref.current.contains(e.target)) setOpen(false)
+    }
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [open])
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        onClick={(e) => { e.stopPropagation(); setOpen((v) => !v) }}
+        aria-label="אפשרויות נוספות"
+        className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-400"
+      >
+        <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+      </button>
+      {open && (
+        <div className="absolute left-0 top-full z-20 mt-1 min-w-[140px] rounded-xl border border-slate-200 bg-white py-1 shadow-lg">
+          <button
+            type="button"
+            onClick={(e) => { e.stopPropagation(); setOpen(false); onDelete() }}
+            className="flex w-full items-center gap-2 px-4 py-2.5 text-base text-red-600 hover:bg-red-50"
+          >
+            <Trash2 className="h-4 w-4" aria-hidden="true" />
+            מחק מטופל
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
 
 export default function PatientCard({ patient, onSelect, onDelete }) {
   const { displayCode, ageRange, treatmentArea, lastSessionDate, documentsCount, representativeStatus } = patient
@@ -11,16 +51,7 @@ export default function PatientCard({ patient, onSelect, onDelete }) {
         <span className="rounded-lg bg-brand-50 px-2.5 py-1 text-sm font-bold text-brand-700">
           {displayCode}
         </span>
-        {onDelete && (
-          <button
-            type="button"
-            onClick={(e) => { e.stopPropagation(); onDelete() }}
-            aria-label={`מחיקת מטופל ${displayCode}`}
-            className="rounded p-1 text-slate-300 transition-colors hover:bg-red-50 hover:text-red-500 focus:outline-none focus:ring-2 focus:ring-red-400"
-          >
-            <Trash2 className="h-4 w-4" aria-hidden="true" />
-          </button>
-        )}
+        {onDelete && <CardMenu displayCode={displayCode} onDelete={onDelete} />}
       </div>
 
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600">
