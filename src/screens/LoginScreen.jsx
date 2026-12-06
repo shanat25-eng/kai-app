@@ -16,9 +16,10 @@ export default function LoginScreen() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 font-sans">
       <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-        <div className="mb-6 text-center">
-          <span className="text-2xl font-extrabold text-brand-700">k.ai</span>
-          <p className="mt-1 text-sm text-slate-500">כניסה למערכת</p>
+        <div className="mb-7 text-center">
+          <img src="/logo.png" alt="K.ai" className="mx-auto mb-4 h-32 w-auto" />
+          <h1 className="text-2xl font-extrabold text-[#1E4D46]">כניסה למערכת</h1>
+          <p className="mt-1.5 text-sm text-slate-500">המערכת לניהול ותמלול דוחות לקלינאיות תקשורת</p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
@@ -72,14 +73,14 @@ export default function LoginScreen() {
           </button>
         </form>
 
-        <div className="mt-4 border-t border-slate-100 pt-4 text-center">
-          <p className="mb-2 text-xs text-slate-400">רוצה להתרשם קודם?</p>
+        <div className="mt-5 border-t border-slate-100 pt-5 text-center">
+          <p className="mb-3 text-xs text-slate-400">רוצה להתרשם קודם?</p>
           <button
             type="button"
             onClick={loginDemo}
-            className="text-xs font-medium text-brand-600 underline-offset-2 hover:underline"
+            className="w-full rounded-lg border border-[#1E4D46] px-4 py-2 text-sm font-semibold text-[#1E4D46] transition-colors hover:bg-[#1E4D46] hover:text-white"
           >
-            כניסה לדמו ←
+            כניסה לדמו
           </button>
         </div>
       </div>

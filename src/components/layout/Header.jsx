@@ -6,11 +6,10 @@ export default function Header() {
   const { clinician, logout, isDemoMode } = useAuth()
 
   return (
-    <header className="w-full border-b border-slate-200 bg-white px-4 py-3">
+    <header className="w-full border-b border-slate-200 bg-white px-6 py-4">
       <div className="mx-auto flex max-w-6xl items-center justify-between">
-        <div className="flex items-baseline gap-2">
-          <span className="text-xl font-extrabold text-brand-700">k.ai</span>
-          <span className="text-sm text-slate-500">עוזר תיעוד קליני לקלינאיות תקשורת</span>
+        <div className="flex items-center gap-3">
+          <img src="/logo.png" alt="K.ai" className="h-14 w-auto" />
         </div>
 
         <div className="flex items-center gap-4">

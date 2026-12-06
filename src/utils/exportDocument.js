@@ -9,7 +9,7 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;')
 }
 
-function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, localPatientName, localDetails }) {
+function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, localPatientName, localDetails, logoSrc }) {
   const d = localDetails ?? {}
   const name = localPatientName || d.name || ''
   const title = DOCUMENT_TYPE_CONFIG[doc.documentType]?.label ?? 'מסמך קליני'
@@ -142,6 +142,7 @@ function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, localP
 </head>
 <body>
   <div class="page">
+    ${logoSrc ? `<div style="text-align:center;margin-bottom:8px;"><img src="${logoSrc}" alt="K.ai" style="height:60px;width:auto;" /></div>` : ''}
     <div class="top-row">
       <span>בס"ד</span>
       <span>תאריך: ${escapeHtml(approvedDate)}</span>
@@ -170,7 +171,8 @@ function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, localP
 }
 
 export function downloadDocumentAsWord({ doc, patient, clinicianName, licenseNumber, localPatientName, localDetails }) {
-  const html = buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, localPatientName, localDetails })
+  const logoSrc = typeof window !== 'undefined' ? window.location.origin + '/logo.png' : ''
+  const html = buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, localPatientName, localDetails, logoSrc })
   const wordHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40" dir="rtl" lang="he">${html.slice(html.indexOf('<head>'))}`
   const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword;charset=utf-8' })
   const url = URL.createObjectURL(blob)
@@ -184,7 +186,8 @@ export function downloadDocumentAsWord({ doc, patient, clinicianName, licenseNum
 }
 
 export function printDocumentAsPdf({ doc, patient, clinicianName, licenseNumber, localPatientName, localDetails }) {
-  const html = buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, localPatientName, localDetails })
+  const logoSrc = typeof window !== 'undefined' ? window.location.origin + '/logo.png' : ''
+  const html = buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, localPatientName, localDetails, logoSrc })
   const win = window.open('', '_blank', 'width=820,height=950')
   if (!win) {
     throw new Error('הדפדפן חסם חלון קופץ — אפשרי חלונות קופצים או הורידי ל-Word')
