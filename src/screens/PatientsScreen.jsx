@@ -6,6 +6,7 @@ import { listPatients, createPatient, deletePatient } from '../api/patients'
 import { listSessionsByPatient } from '../api/sessions'
 import { listDocumentsByPatient } from '../api/documents'
 import { DOCUMENT_STATUS } from '../constants/documentStatus'
+import { DOCUMENT_TYPE } from '../constants/documentType'
 import PatientCard from '../components/patients/PatientCard'
 import PatientsFilterBar from '../components/patients/PatientsFilterBar'
 import PatientsEmptyState from '../components/patients/PatientsEmptyState'
@@ -44,6 +45,23 @@ async function enrichPatient(patient) {
     .filter((d) => d.status !== DOCUMENT_STATUS.APPROVED)
     .sort((a, b) => (b.createdAt ?? '').localeCompare(a.createdAt ?? ''))[0] ?? null
 
+  // סוגי מסמכים שקיימים למטופל — לחישוב שורת הסטטוס בכרטיס
+  const docTypes = new Set(documents.map((d) => d.documentType))
+  const hasInitialAssessment = docTypes.has(DOCUMENT_TYPE.INITIAL_ASSESSMENT)
+  const hasSessionSummary = docTypes.has(DOCUMENT_TYPE.SESSION_SUMMARY)
+
+  let statusLine
+  if (workflowBucket === 'done') {
+    statusLine = 'הושלם'
+  } else {
+    const missing = []
+    if (!hasInitialAssessment) missing.push('אבחון')
+    if (!hasSessionSummary) missing.push('סיכום מפגש')
+    const hasUnapproved = documents.some((d) => d.status !== DOCUMENT_STATUS.APPROVED)
+    if (hasUnapproved && documents.length > 0) missing.push('אישור')
+    statusLine = missing.length > 0 ? `חסר: ${missing.join(', ')}` : null
+  }
+
   return {
     ...patient,
     lastSessionDate,
@@ -51,6 +69,7 @@ async function enrichPatient(patient) {
     representativeStatus,
     workflowBucket,
     pendingDocId: pendingDoc?.id ?? null,
+    statusLine,
   }
 }
 

@@ -43,7 +43,7 @@ function CardMenu({ displayCode, onDelete }) {
 }
 
 export default function PatientCard({ patient, onSelect, onDelete }) {
-  const { displayCode, ageRange, treatmentArea, lastSessionDate, documentsCount, representativeStatus } = patient
+  const { displayCode, ageRange, treatmentArea, lastSessionDate, documentsCount, representativeStatus, statusLine, workflowBucket } = patient
 
   const body = (
     <>
@@ -64,6 +64,17 @@ export default function PatientCard({ patient, onSelect, onDelete }) {
           {treatmentArea}
         </div>
       </div>
+
+      {statusLine && (
+        <div className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium ${
+          workflowBucket === 'done'
+            ? 'bg-success-50 text-success-700'
+            : 'bg-caution-50 text-caution-700'
+        }`}>
+          <span>{workflowBucket === 'done' ? '✅' : '⚠'}</span>
+          <span>{statusLine}</span>
+        </div>
+      )}
 
       <div className="mt-1 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
         <div className="flex items-center gap-1.5">
