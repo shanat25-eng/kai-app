@@ -81,16 +81,30 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'Invalid JSON body' })
   }
 
-  const { transcript } = body ?? {}
+  const { transcript, clarifications } = body ?? {}
   if (typeof transcript !== 'string' || !transcript.trim()) {
     return res.status(400).json({ error: 'transcript is required' })
   }
 
-  const validation = validateTranscript(transcript)
   const apiKey = process.env.OPENAI_API_KEY
   if (!apiKey) {
     return res.status(503).json({ error: 'OPENAI_API_KEY is not configured' })
   }
+
+  // בדיקת שלמות — רק אם לא סופקו הבהרות כבר
+  if (!clarifications) {
+    const check = await checkCompleteness(apiKey, transcript)
+    if (!check.sufficient) {
+      return res.status(200).json({ needsClarification: true, questions: check.questions })
+    }
+  }
+
+  // בניית הטקסט המלא
+  const fullText = clarifications
+    ? `${transcript.trim()}\n\nהבהרות נוספות:\n${clarifications}`
+    : transcript.trim()
+
+  const validation = validateTranscript(fullText)
 
   try {
     const aiRes = await fetch('https://api.openai.com/v1/chat/completions', {
@@ -107,7 +121,7 @@ export default async function handler(req, res) {
           { role: 'system', content: SYSTEM_PROMPT },
           {
             role: 'user',
-            content: `זהו תמלול של קלינאית שמתארת מפגש טיפולי. נסח ממנו סיכום קליני מסודר:\n\n${transcript}`,
+            content: `זהו תמלול של קלינאית שמתארת מפגש טיפולי. נסח ממנו סיכום קליני מסודר:\n\n${fullText}`,
           },
         ],
       }),
@@ -131,5 +145,45 @@ export default async function handler(req, res) {
   } catch (err) {
     console.error('kai-api: clinical note generation failed', err)
     return res.status(502).json({ error: 'Generation failed', detail: err.message })
+  }
+}
+
+async function checkCompleteness(apiKey, transcript) {
+  try {
+    const aiRes = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: 'gpt-4o-mini',
+        temperature: 0,
+        response_format: { type: 'json_object' },
+        max_tokens: 300,
+        messages: [
+          {
+            role: 'system',
+            content:
+              'אתה עוזר לקלינאית תקשורת לסכם מפגשים טיפוליים. ' +
+              'קראי את הטקסט ובדקי אם הוא מכיל מספיק מידע לכתיבת סיכום קליני ב-6 סעיפים. ' +
+              'סיכום שלם צריך לכסות לפחות 2 מתוך: תצפיות על המטופל, פעולות שבוצעו, תגובת המטופל, מטרות להמשך. ' +
+              'אם הטקסט קצר מאוד (פחות מ-20 מילים) או חסרים לגמרי 2 תחומים עיקריים — שאלי 1-2 שאלות ספציפיות. ' +
+              'אחרת — החזרי sufficient=true ואל תשאלי. ' +
+              'החזרי JSON בלבד עם: sufficient (boolean), questions (מערך של עד 2 מחרוזות בעברית, ריק כשsufficient=true).',
+          },
+          { role: 'user', content: transcript },
+        ],
+      }),
+    })
+    if (!aiRes.ok) return { sufficient: true, questions: [] }
+    const data = await aiRes.json()
+    const parsed = JSON.parse(data?.choices?.[0]?.message?.content || '{}')
+    return {
+      sufficient: parsed.sufficient !== false,
+      questions: Array.isArray(parsed.questions) ? parsed.questions.slice(0, 2).filter(Boolean) : [],
+    }
+  } catch {
+    return { sufficient: true, questions: [] }
   }
 }

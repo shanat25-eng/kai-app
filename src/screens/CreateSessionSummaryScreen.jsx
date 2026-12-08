@@ -13,6 +13,7 @@ import {
   Upload,
   CheckSquare,
   Square as EmptySquare,
+  FileText,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useAppView } from '../context/AppViewContext'
@@ -44,7 +45,7 @@ export default function CreateSessionSummaryScreen() {
   const [isLoadingPatient, setIsLoadingPatient] = useState(true)
   const [patientLoadError, setPatientLoadError] = useState(null)
 
-  const [step, setStep] = useState('input') // 'input' | 'draft' | 'saved'
+  const [step, setStep] = useState('input') // 'input' | 'clarify' | 'draft' | 'saved'
 
   const [sessionDate, setSessionDate] = useState(() => todayIsoDate())
   const [sourceText, setSourceText] = useState('')
@@ -53,6 +54,9 @@ export default function CreateSessionSummaryScreen() {
 
   const [draftSummary, setDraftSummary] = useState(null)
   const [savedDocumentId, setSavedDocumentId] = useState(null)
+
+  const [clarifyQuestions, setClarifyQuestions] = useState([])
+  const [clarifyAnswers, setClarifyAnswers] = useState({})
 
   const [isGenerating, setIsGenerating] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
@@ -64,6 +68,10 @@ export default function CreateSessionSummaryScreen() {
   const [recordError, setRecordError] = useState(null)
   const mediaRecorderRef = useRef(null)
   const audioChunksRef = useRef([])
+
+  const [isExtractingFile, setIsExtractingFile] = useState(false)
+  const [fileExtractError, setFileExtractError] = useState(null)
+  const [uploadedFileName, setUploadedFileName] = useState(null)
 
   const isAudioBusy = isRecording || isTranscribing
 
@@ -127,14 +135,41 @@ export default function CreateSessionSummaryScreen() {
     if (!validateInput()) return
     setIsGenerating(true)
     try {
-      const summary = await generateTreatmentSummary(sourceText)
-      setDraftSummary(summary)
-      setStep('draft')
+      const result = await generateTreatmentSummary(sourceText)
+      if (result.needsClarification) {
+        setClarifyQuestions(result.questions)
+        setClarifyAnswers({})
+        setStep('clarify')
+      } else {
+        setDraftSummary(result)
+        setStep('draft')
+      }
     } catch (err) {
       console.error('kai: generation failed:', err.message, err)
-      setFormErrors({
-        sourceText: `שגיאה ביצירת הטיוטה: ${err.message}`,
-      })
+      setFormErrors({ sourceText: `שגיאה ביצירת הטיוטה: ${err.message}` })
+    } finally {
+      setIsGenerating(false)
+    }
+  }
+
+  async function handleSubmitClarifications(skipAnswers = false) {
+    setIsGenerating(true)
+    try {
+      const clarifications = skipAnswers
+        ? null
+        : clarifyQuestions
+            .map((q, i) => (clarifyAnswers[i]?.trim() ? `${q}\n${clarifyAnswers[i].trim()}` : ''))
+            .filter(Boolean)
+            .join('\n\n') || null
+
+      const result = await generateTreatmentSummary(sourceText, clarifications)
+      // הסיבוב השני תמיד מחזיר סיכום (השרת לא שואל פעמיים)
+      setDraftSummary(result)
+      setStep('draft')
+    } catch (err) {
+      console.error('kai: generation after clarification failed:', err.message, err)
+      setFormErrors({ sourceText: `שגיאה ביצירת הטיוטה: ${err.message}` })
+      setStep('input')
     } finally {
       setIsGenerating(false)
     }
@@ -194,6 +229,39 @@ export default function CreateSessionSummaryScreen() {
     await transcribeAndAppend(file, file.name)
   }
 
+  async function handleUploadTextFile(file) {
+    if (!file) return
+    setFileExtractError(null)
+    setUploadedFileName(null)
+
+    const ext = file.name.split('.').pop()?.toLowerCase()
+    if (!TEXT_UPLOAD_EXTENSIONS.includes(ext)) {
+      setFileExtractError('סוג קובץ לא נתמך. יש להעלות קובץ txt, pdf או docx.')
+      return
+    }
+    if (file.size > TEXT_UPLOAD_MAX_BYTES) {
+      setFileExtractError('הקובץ גדול מדי. הגודל המקסימלי הוא 10MB.')
+      return
+    }
+
+    setIsExtractingFile(true)
+    try {
+      const formData = new FormData()
+      formData.append('file', file, file.name)
+      const { text } = await apiUpload('/extract-text', formData)
+      setSourceText((prev) => (prev.trim() ? `${prev.trim()}\n\n${text}` : text))
+      setUploadedFileName(file.name)
+      if (formErrors.sourceText) {
+        setFormErrors((prev) => ({ ...prev, sourceText: null }))
+      }
+    } catch (err) {
+      console.error('kai: text file extraction failed:', err.message, err)
+      setFileExtractError(`חילוץ הטקסט נכשל: ${err.message}`)
+    } finally {
+      setIsExtractingFile(false)
+    }
+  }
+
   async function transcribeAndAppend(audio, filename) {
     setIsTranscribing(true)
     try {
@@ -233,6 +301,10 @@ export default function CreateSessionSummaryScreen() {
     setFormErrors({})
     setSaveError(null)
     setRecordError(null)
+    setFileExtractError(null)
+    setUploadedFileName(null)
+    setClarifyQuestions([])
+    setClarifyAnswers({})
     setStep('input')
   }
 
@@ -326,6 +398,21 @@ export default function CreateSessionSummaryScreen() {
           onStartRecording={handleStartRecording}
           onStopRecording={handleStopRecording}
           onUploadAudioFile={handleUploadAudioFile}
+          isExtractingFile={isExtractingFile}
+          fileExtractError={fileExtractError}
+          uploadedFileName={uploadedFileName}
+          onUploadTextFile={handleUploadTextFile}
+        />
+      )}
+
+      {step === 'clarify' && (
+        <ClarifyStep
+          questions={clarifyQuestions}
+          answers={clarifyAnswers}
+          onAnswerChange={(i, val) => setClarifyAnswers((prev) => ({ ...prev, [i]: val }))}
+          onSubmit={() => handleSubmitClarifications(false)}
+          onSkip={() => handleSubmitClarifications(true)}
+          isGenerating={isGenerating}
         />
       )}
 
@@ -405,8 +492,13 @@ function InputStep({
   onStartRecording,
   onStopRecording,
   onUploadAudioFile,
+  isExtractingFile,
+  fileExtractError,
+  uploadedFileName,
+  onUploadTextFile,
 }) {
   const audioFileInputRef = useRef(null)
+  const textFileInputRef = useRef(null)
 
   return (
     <section aria-label="הזנת תיאור המפגש" className="space-y-4">
@@ -540,6 +632,45 @@ function InputStep({
             ) : (
               <p className="mt-1 text-xs text-slate-400">{sourceText.length} תווים</p>
             )}
+
+            {/* העלאת קובץ טקסט */}
+            <div className="mt-2 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => textFileInputRef.current?.click()}
+                disabled={isExtractingFile || isAudioBusy}
+                className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {isExtractingFile ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                {isExtractingFile ? 'מחלצת טקסט מהקובץ…' : 'העלאת קובץ טקסט (.docx / .pdf / .txt)'}
+              </button>
+              <input
+                ref={textFileInputRef}
+                type="file"
+                accept={TEXT_UPLOAD_EXTENSIONS.map((ext) => `.${ext}`).join(',')}
+                className="hidden"
+                onChange={(e) => {
+                  onUploadTextFile(e.target.files?.[0])
+                  e.target.value = ''
+                }}
+              />
+              {uploadedFileName && !fileExtractError && (
+                <span className="flex items-center gap-1 text-xs text-success-700">
+                  <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                  נטען: {uploadedFileName}
+                </span>
+              )}
+              {fileExtractError && (
+                <p className="flex items-start gap-1 text-xs text-red-600">
+                  <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  {fileExtractError}
+                </p>
+              )}
+            </div>
           </div>
 
           <div className="flex justify-end">
@@ -593,6 +724,62 @@ function InputStep({
             דברי ברצף טבעי — K.ai יפצל ל-6 סעיפים, ובמה שלא הוזכר יכתוב "לא צוין בתיאור המפגש".
           </p>
         </aside>
+      </div>
+    </section>
+  )
+}
+
+function ClarifyStep({ questions, answers, onAnswerChange, onSubmit, onSkip, isGenerating }) {
+  const hasAnyAnswer = questions.some((_, i) => answers[i]?.trim())
+
+  return (
+    <section aria-label="שאלות הבהרה" className="space-y-4">
+      <div>
+        <h1 className="text-lg font-bold text-slate-900">שאלות הבהרה</h1>
+        <p className="mt-1 text-sm text-slate-500">
+          K.ai זיהתה שחסר מידע לסיכום מלא. ענו על השאלות הבאות כדי לקבל תוצאה מדויקת יותר.
+        </p>
+      </div>
+
+      <div className="space-y-4">
+        {questions.map((question, i) => (
+          <div key={i} className="rounded-xl border border-brand-200 bg-white px-4 py-3">
+            <label
+              htmlFor={`clarify-${i}`}
+              className="mb-2 block text-sm font-medium text-slate-800"
+            >
+              {question}
+            </label>
+            <textarea
+              id={`clarify-${i}`}
+              rows={3}
+              value={answers[i] ?? ''}
+              onChange={(e) => onAnswerChange(i, e.target.value)}
+              placeholder="הקלידי את תשובתך כאן…"
+              className="w-full resize-y rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
+            />
+          </div>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap justify-end gap-2">
+        <button
+          type="button"
+          onClick={onSkip}
+          disabled={isGenerating}
+          className="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          דלגי וצרי בכל זאת
+        </button>
+        <button
+          type="button"
+          onClick={onSubmit}
+          disabled={isGenerating || !hasAnyAnswer}
+          className="flex items-center gap-2 rounded-lg bg-brand-600 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
+        >
+          <Sparkles className="h-4 w-4" aria-hidden="true" />
+          {isGenerating ? 'מייצרת סיכום…' : 'צרי סיכום עם ההבהרות'}
+        </button>
       </div>
     </section>
   )
@@ -756,6 +943,9 @@ function ErrorCard({ message }) {
 
 const AUDIO_UPLOAD_EXTENSIONS = ['mp3', 'm4a', 'ogg', 'wav', 'webm']
 const AUDIO_UPLOAD_MAX_BYTES = 25 * 1024 * 1024
+
+const TEXT_UPLOAD_EXTENSIONS = ['txt', 'pdf', 'docx', 'doc']
+const TEXT_UPLOAD_MAX_BYTES = 10 * 1024 * 1024
 
 function todayIsoDate() {
   const now = new Date()

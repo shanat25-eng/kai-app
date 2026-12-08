@@ -16,21 +16,32 @@ const router = Router()
 // מופרד לגמרי משלב התמלול: מקבל טקסט בלבד, לא אודיו, ולא נוגע ב-
 // routes/transcribe.js או routes/generate.js (ה-mock של שלב 1) בכלל.
 router.post('/', async (req, res) => {
-  const { transcript } = req.body ?? {}
+  const { transcript, clarifications } = req.body ?? {}
 
   if (typeof transcript !== 'string' || !transcript.trim()) {
     return res.status(400).json({ error: 'transcript is required' })
   }
 
-  // שלב 4: Validation *לפני* הקריאה ל-AI — בדיקת כללים, לא קריאת AI
-  // נוספת. לא חוסמת: גם אם passed=false, ממשיכים ליצור clinicalNote —
-  // רק מצרפים אזהרה ברורה לתשובה, שהקלינאית תראה ותחליט בעצמה.
-  const validation = validateTranscript(transcript)
-
   const openai = getOpenAIClient()
   if (!openai) {
     return res.status(503).json({ error: 'OPENAI_API_KEY is not configured' })
   }
+
+  // בדיקת שלמות — רק אם לא סופקו הבהרות כבר (הסיבוב השני תמיד עובר)
+  if (!clarifications) {
+    const check = await checkCompleteness(openai, transcript)
+    if (!check.sufficient) {
+      return res.json({ needsClarification: true, questions: check.questions })
+    }
+  }
+
+  // בניית הטקסט המלא — transcript + הבהרות אם סופקו
+  const fullText = clarifications
+    ? `${transcript.trim()}\n\nהבהרות נוספות:\n${clarifications}`
+    : transcript.trim()
+
+  // שלב 4: Validation *לפני* הקריאה ל-AI
+  const validation = validateTranscript(fullText)
 
   try {
     const completion = await openai.chat.completions.create({
@@ -61,7 +72,7 @@ router.post('/', async (req, res) => {
         },
         {
           role: 'user',
-          content: `זהו תמלול של קלינאית שמתארת מפגש טיפולי. נסח ממנו סיכום קליני מסודר:\n\n${transcript}`,
+          content: `זהו תמלול של קלינאית שמתארת מפגש טיפולי. נסח ממנו סיכום קליני מסודר:\n\n${fullText}`,
         },
       ],
     })
@@ -82,6 +93,44 @@ router.post('/', async (req, res) => {
     res.status(502).json({ error: 'Generation failed', detail: err.message })
   }
 })
+
+// בדיקת שלמות — האם הטקסט מכיל מספיק מידע לסיכום קליני.
+// מחזיר { sufficient, questions } — questions הם עד 2 שאלות קצרות בעברית.
+// נכשל-פתוח: אם הקריאה ל-AI נכשלת, מניחים שהטקסט מספיק וממשיכים.
+async function checkCompleteness(openai, transcript) {
+  try {
+    const completion = await openai.chat.completions.create({
+      model: 'gpt-4o-mini',
+      temperature: 0,
+      response_format: { type: 'json_object' },
+      max_tokens: 300,
+      messages: [
+        {
+          role: 'system',
+          content:
+            'אתה עוזר לקלינאית תקשורת לסכם מפגשים טיפוליים. ' +
+            'קראי את הטקסט ובדקי אם הוא מכיל מספיק מידע לכתיבת סיכום קליני ב-6 סעיפים. ' +
+            'סיכום שלם צריך לכסות לפחות 2 מתוך: תצפיות על המטופל, פעולות שבוצעו, תגובת המטופל, מטרות להמשך. ' +
+            'אם הטקסט קצר מאוד (פחות מ-20 מילים) או חסרים לגמרי 2 תחומים עיקריים — שאלי 1-2 שאלות ספציפיות. ' +
+            'אחרת — החזרי sufficient=true ואל תשאלי. ' +
+            'החזרי JSON בלבד עם: sufficient (boolean), questions (מערך של עד 2 מחרוזות בעברית, ריק כשsufficient=true).',
+        },
+        {
+          role: 'user',
+          content: transcript,
+        },
+      ],
+    })
+    const raw = completion.choices[0]?.message?.content
+    const parsed = JSON.parse(raw)
+    return {
+      sufficient: parsed.sufficient !== false,
+      questions: Array.isArray(parsed.questions) ? parsed.questions.slice(0, 2).filter(Boolean) : [],
+    }
+  } catch {
+    return { sufficient: true, questions: [] }
+  }
+}
 
 const SECTION_KEYS = ['shortSummary', 'whatHappened', 'actions', 'patientResponse', 'futureGoals', 'shortForCopy']
 const SECTION_LABELS = {

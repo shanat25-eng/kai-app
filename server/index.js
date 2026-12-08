@@ -7,6 +7,7 @@ import generateRouter from './routes/generate.js'
 import transcribeRouter from './routes/transcribe.js'
 import generateClinicalNoteRouter from './routes/generateClinicalNote.js'
 import rephraseSectionRouter from './routes/rephraseSection.js'
+import extractTextRouter from './routes/extractText.js'
 
 // ⚠️ שלב 1 בלבד (שלד): /api/generate ו-/api/transcribe מחזירים כרגע
 // תמיד mock מסומן (_mock: true) — ראי הערות בקבצי ה-routes עצמם.
@@ -29,6 +30,7 @@ app.use('/api/generate', generateRouter)
 app.use('/api/transcribe', transcribeRouter)
 app.use('/api/generate-clinical-note', generateClinicalNoteRouter)
 app.use('/api/rephrase-section', rephraseSectionRouter)
+app.use('/api/extract-text', extractTextRouter)
 
 app.listen(PORT, () => {
   console.log(`k.ai backend (שלב 1 — שלד) מאזין על http://localhost:${PORT}`)

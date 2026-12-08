@@ -51,13 +51,10 @@ const NOT_SEPARATED_YET = '[עדיין לא מופרד בנפרד — התוכן
  * @param {string} sourceText
  * @returns {Promise<TreatmentSummary>}
  */
-export async function generateTreatmentSummary(sourceText) {
+export async function generateTreatmentSummary(sourceText, clarifications = null) {
   const trimmed = (sourceText ?? '').trim()
 
   if (!trimmed) {
-    // אם המשתמשת לחצה על "צור טיוטה" בלי להזין טקסט (למשל לאחר איפוס)
-    // אנחנו לא זורקים שגיאה ולא פונים לרשת — המסך אמור למנוע את זה,
-    // אבל מחזירים אובייקט תקין כדי שגם כשל UX לא ישבור את התצוגה.
     return {
       shortSummary: NOT_SEPARATED_YET,
       whatHappened: NOT_SEPARATED_YET,
@@ -69,13 +66,18 @@ export async function generateTreatmentSummary(sourceText) {
     }
   }
 
-  // הקריאה האמיתית. אם השרת מחזיר שגיאה (400/502/503) — apiRequest זורק,
-  // ו-CreateSessionSummaryScreen.jsx כבר תופס את זה (handleGenerate) ומציג
-  // הודעת שגיאה ידידותית — לא נדרש שינוי שם.
-  const { clinicalNote, validation, sections } = await apiRequest('/generate-clinical-note', {
-    method: 'POST',
-    body: JSON.stringify({ transcript: trimmed }),
-  })
+  const body = { transcript: trimmed }
+  if (clarifications) body.clarifications = clarifications
+
+  const { clinicalNote, validation, sections, needsClarification, questions } = await apiRequest(
+    '/generate-clinical-note',
+    { method: 'POST', body: JSON.stringify(body) },
+  )
+
+  // ה-Agent ביקש הבהרות — מחזירים למסך לטפל בזה
+  if (needsClarification) {
+    return { needsClarification: true, questions: questions ?? [] }
+  }
 
   // שלב 6: אם השרת כבר מחזיר 6 סעיפים נפרדים (sections) — משתמשים בהם.
   // אחרת (שרת ישן) — נופלים להתנהגות הקודמת: הכל תחת "מה עלה במפגש".
