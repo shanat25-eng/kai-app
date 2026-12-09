@@ -524,7 +524,7 @@ export default function CreateClinicalDocumentScreen() {
                   { value: 'continuation', emoji: '🏥', label: 'המשך טיפול', desc: 'קופ"ח / ועדה — דגש קליני' },
                   { value: 'vaadat',       emoji: '🏫', label: 'ועדת חינוך',  desc: 'זכ"א / שילוב — דגש פדגוגי-למידה' },
                   { value: 'bituach_leumi', emoji: '📋', label: 'ביטוח לאומי', desc: 'נכות / קצבה — דגש תפקודי' },
-                  { value: 'other',        emoji: '✏️', label: 'אחר',         desc: 'כתבי את המטרה' },
+                  { value: 'other',        emoji: '✏️', label: 'אחר',         desc: 'לנידון: כתבי את המטרה' },
                 ].map(({ value, emoji, label, desc }) => (
                   <button
                     key={value}
@@ -543,14 +543,17 @@ export default function CreateClinicalDocumentScreen() {
                 ))}
               </div>
               {seriesAudience === 'other' && (
-                <input
-                  type="text"
-                  value={audienceOtherText}
-                  onChange={(e) => setAudienceOtherText(e.target.value)}
-                  placeholder="לדוגמה: גורם ביטוחי פרטי, מכון שיקומי, בית-ספר..."
-                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none focus:ring-1 focus:ring-brand-300"
-                  dir="rtl"
-                />
+                <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
+                  <span className="shrink-0 text-sm font-medium text-slate-600">לנידון:</span>
+                  <input
+                    type="text"
+                    value={audienceOtherText}
+                    onChange={(e) => setAudienceOtherText(e.target.value)}
+                    placeholder="גורם ביטוחי פרטי, מכון שיקומי, בית-ספר..."
+                    className="flex-1 bg-transparent text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none"
+                    dir="rtl"
+                  />
+                </div>
               )}
             </div>
           )}
