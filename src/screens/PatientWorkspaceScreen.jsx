@@ -8,7 +8,7 @@ import {
   PlusCircle,
   FileSearch,
   TrendingUp,
-  FileClock,
+
   FileText,
   ChevronDown,
   ChevronUp,
@@ -30,7 +30,7 @@ import RecordingConsentModal from '../components/patients/RecordingConsentModal'
 import StatusBadge from '../components/common/StatusBadge'
 
 export default function PatientWorkspaceScreen() {
-  const { selectedPatientId, closePatientWorkspace, openCreateSessionSummary, openCreateClinicalDocument, openAutoGenerateContinuationRequest, openDocumentEdit } = useAppView()
+  const { selectedPatientId, closePatientWorkspace, openCreateSessionSummary, openCreateClinicalDocument, openDocumentEdit } = useAppView()
   const { clinician } = useAuth()
 
   const [patient, setPatient] = useState(null)
@@ -259,11 +259,11 @@ export default function PatientWorkspaceScreen() {
           </StepSection>
 
           {/* ── שלב ו: סיכום כל המפגשים ── */}
-          <StepSection label="ו" title="סיכום כל המפגשים ובקשה להמשך" status={seriesStatus}>
+          <StepSection label="ו" title="סיכום כל המפגשים" status={seriesStatus}>
             <DocList
               docs={seriesDocs}
               onOpenDoc={openDocumentEdit}
-              emptyMessage="לא נוצרו מסמכי סיכום סדרה או בקשת המשך."
+              emptyMessage="לא נוצרו מסמכי סיכום סדרה."
             />
             <div className="flex flex-wrap gap-2">
               <button
@@ -272,24 +272,7 @@ export default function PatientWorkspaceScreen() {
                 className="flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-sm font-medium text-brand-700 transition-colors hover:bg-brand-100"
               >
                 <TrendingUp className="h-4 w-4" aria-hidden="true" />
-                סיכום סדרת טיפולים
-              </button>
-              {/* Angel: reads existing docs and generates draft automatically */}
-              <button
-                type="button"
-                onClick={() => openAutoGenerateContinuationRequest(selectedPatientId)}
-                className="flex items-center gap-1.5 rounded-lg border border-brand-500 bg-brand-600 px-3 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-brand-700"
-              >
-                <Sparkles className="h-4 w-4" aria-hidden="true" />
-                מלאכית — בקשה להמשך סדרת טיפולים
-              </button>
-              <button
-                type="button"
-                onClick={() => openCreateClinicalDocument(DOCUMENT_TYPE.CONTINUATION_REQUEST)}
-                className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50"
-              >
-                <FileClock className="h-4 w-4" aria-hidden="true" />
-                בקשה ידנית
+                בקשה לסיכום סדרה
               </button>
             </div>
           </StepSection>

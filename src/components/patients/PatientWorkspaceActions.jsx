@@ -1,11 +1,11 @@
-import { FileSearch, PlusCircle, TrendingUp, FileClock } from 'lucide-react'
+import { FileSearch, PlusCircle, TrendingUp } from 'lucide-react'
 import { useAppView } from '../../context/AppViewContext'
 import { DOCUMENT_TYPE } from '../../constants/documentType'
 
 const ACTIONS = [
   {
     key: DOCUMENT_TYPE.INITIAL_ASSESSMENT,
-    label: 'אבחון ראשוני',
+    label: 'בקשה לאבחון',
     description: 'יצירת דוח אבחון שפה ודיבור חדש',
     icon: FileSearch,
   },
@@ -17,15 +17,9 @@ const ACTIONS = [
   },
   {
     key: DOCUMENT_TYPE.SERIES_SUMMARY,
-    label: 'סיכום סדרה',
-    description: 'סיכום סדרת טיפולים מתוך המסמכים הקיימים',
+    label: 'בקשה לסיכום סדרה',
+    description: 'סיכום סדרת טיפולים — בחרי קהל יעד (ועדה / ביטוח לאומי / המשך טיפול)',
     icon: TrendingUp,
-  },
-  {
-    key: DOCUMENT_TYPE.CONTINUATION_REQUEST,
-    label: 'בקשה להמשך סדרת טיפולים',
-    description: 'טיוטת בקשה מנומקת לקופת חולים / ועדה',
-    icon: FileClock,
   },
 ]
 

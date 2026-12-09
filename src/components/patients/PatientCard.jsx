@@ -5,10 +5,9 @@ import { DOCUMENT_TYPE } from '../../constants/documentType'
 
 // Required documents in display order
 const REQUIRED_DOCS = [
-  { type: DOCUMENT_TYPE.INITIAL_ASSESSMENT, label: 'אבחון ראשוני' },
+  { type: DOCUMENT_TYPE.INITIAL_ASSESSMENT, label: 'בקשה לאבחון' },
   { type: DOCUMENT_TYPE.SESSION_SUMMARY,    label: 'סיכום מפגש' },
-  { type: DOCUMENT_TYPE.SERIES_SUMMARY,     label: 'סיכום סדרת טיפולים' },
-  { type: DOCUMENT_TYPE.CONTINUATION_REQUEST, label: 'בקשה להמשך סדרת טיפולים' },
+  { type: DOCUMENT_TYPE.SERIES_SUMMARY,     label: 'בקשה לסיכום סדרה' },
 ]
 
 // ── Circular progress ring ─────────────────────────────────────────────────
@@ -95,10 +94,9 @@ export default function PatientCard({ patient, onSelect, onDelete, onOpenDocumen
   const needsAttention = workflowBucket !== 'done'
 
   const docStatus = {
-    [DOCUMENT_TYPE.INITIAL_ASSESSMENT]:   hasInitialAssessment  ?? false,
-    [DOCUMENT_TYPE.SESSION_SUMMARY]:      hasSessionSummary     ?? false,
-    [DOCUMENT_TYPE.SERIES_SUMMARY]:       hasSeriesSummary      ?? false,
-    [DOCUMENT_TYPE.CONTINUATION_REQUEST]: hasContinuationRequest ?? false,
+    [DOCUMENT_TYPE.INITIAL_ASSESSMENT]: hasInitialAssessment ?? false,
+    [DOCUMENT_TYPE.SESSION_SUMMARY]:    hasSessionSummary    ?? false,
+    [DOCUMENT_TYPE.SERIES_SUMMARY]:     hasSeriesSummary     ?? false,
   }
 
   const completedCount = Object.values(docStatus).filter(Boolean).length
