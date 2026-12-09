@@ -111,6 +111,7 @@ export default function CreateClinicalDocumentScreen() {
   const [nameWarning, setNameWarning] = useState(null)
 
   const [draft, setDraft] = useState(null) // { sections, generatedText, validation }
+  const [sourceSummary, setSourceSummary] = useState(null) // { text: string, isLowData: boolean }
   const [isGenerating, setIsGenerating] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [saveError, setSaveError] = useState(null)
@@ -160,6 +161,16 @@ export default function CreateClinicalDocumentScreen() {
             setIsLoading(false)
             return
           }
+          // Build source summary for display in draft footer
+          const srcParts = []
+          if (assessments.length > 0) srcParts.push(`אבחון מ-${formatDate(assessments[0].createdAt)}`)
+          if (sessions.length > 0) srcParts.push(`${sessions.length} סיכומי מפגשים`)
+          const totalDocs = assessments.length + sessions.length
+          setSourceSummary({
+            text: `מבוסס על: ${srcParts.join(' + ')}`,
+            isLowData: totalDocs < 2,
+          })
+
           setIsLoading(false)
           setStep('generating')
           setIsGenerating(true)
@@ -262,6 +273,18 @@ export default function CreateClinicalDocumentScreen() {
   async function handleGenerate() {
     if (!validate()) return
     setIsGenerating(true)
+    // Build source summary for draft footer
+    const usedDocs = meta.usesPriorDocs ? priorDocs.filter((d) => selectedDocIds.includes(d.id)) : []
+    const srcParts = []
+    const asmts = usedDocs.filter((d) => d.documentType === DOCUMENT_TYPE.INITIAL_ASSESSMENT)
+    const sess = usedDocs.filter((d) => d.documentType === DOCUMENT_TYPE.SESSION_SUMMARY)
+    if (asmts.length > 0) srcParts.push('אבחון ראשוני')
+    if (sess.length > 0) srcParts.push(`${sess.length} סיכומי מפגשים`)
+    if (notesText.trim()) srcParts.push('הערות קלינאית')
+    setSourceSummary({
+      text: srcParts.length > 0 ? `מבוסס על: ${srcParts.join(' + ')}` : 'מבוסס על הערות ידניות',
+      isLowData: usedDocs.length + (notesText.trim() ? 1 : 0) <= 1,
+    })
     try {
       const result = await generateClinicalDocument({
         documentType: docType,
@@ -740,6 +763,18 @@ export default function CreateClinicalDocumentScreen() {
               </div>
             ))}
           </div>
+
+          {/* Sources footer */}
+          {sourceSummary && (
+            <div className="space-y-1">
+              {sourceSummary.isLowData && (
+                <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-700">
+                  ⚠ מבוסס על מעט נתונים — נא לבדוק את הטיוטה בקפידה לפני אישור
+                </p>
+              )}
+              <p className="text-xs text-slate-400">{sourceSummary.text}</p>
+            </div>
+          )}
 
           {saveError && (
             <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
