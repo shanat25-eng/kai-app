@@ -455,7 +455,7 @@ export default function CreateClinicalDocumentScreen() {
             אין מספיק נתונים ליצירה אוטומטית
           </p>
           <p className="text-xs text-amber-700">
-            כדי שה-Agent יוכל לכתוב בקשת המשך, יש צורך לפחות באבחון ראשוני אחד או סיכום מפגש אחד.
+            כדי שהמלאכית תוכל לכתוב בקשת המשך, יש צורך לפחות באבחון ראשוני אחד או סיכום מפגש אחד.
           </p>
           <button
             type="button"
@@ -472,8 +472,8 @@ export default function CreateClinicalDocumentScreen() {
         <div className="flex flex-col items-center gap-4 rounded-xl border border-brand-200 bg-brand-50 px-6 py-10">
           <Loader2 className="h-9 w-9 animate-spin text-brand-500" aria-hidden="true" />
           <div className="text-center space-y-1">
-            <p className="text-base font-semibold text-brand-800">Agent מנתח את התיק הרפואי…</p>
-            <p className="text-xs text-brand-600">קורא אבחון, סיכומי מפגשים, ומכין טיוטת בקשה ל-12 מפגשים</p>
+            <p className="text-base font-semibold text-brand-800">מלאכית מנתחת את התיק הרפואי…</p>
+            <p className="text-xs text-brand-600">קוראת אבחון, סיכומי מפגשים, ומכינה טיוטת בקשה ל-12 מפגשים</p>
           </div>
         </div>
       )}
@@ -713,7 +713,9 @@ export default function CreateClinicalDocumentScreen() {
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h1 className="text-lg font-bold text-slate-900">טיוטת {DOCUMENT_TYPE_CONFIG[docType]?.label}</h1>
+              <h1 className="text-lg font-bold text-slate-900">
+                {isAutoMode ? '✨ מלאכית הכינה טיוטה עבורך' : `טיוטת ${DOCUMENT_TYPE_CONFIG[docType]?.label}`}
+              </h1>
               <p className="text-xs text-slate-500">
                 שמרי את הטיוטה כדי לערוך סעיף-סעיף, לאשר ולייצא ל-Word או PDF.
               </p>

@@ -79,7 +79,7 @@ export function AppViewProvider({ children }) {
     setActiveViewInternal(VIEWS.CREATE_CLINICAL_DOCUMENT)
   }
 
-  // ניווט לבקשת המשך עם Auto-generate (Agent יקרא מסמכים ויצור טיוטה אוטומטית)
+  // ניווט לבקשת המשך עם Auto-generate (Angel תקרא מסמכים ותיצור טיוטה אוטומטית)
   function openAutoGenerateContinuationRequest(patientId) {
     setSelectedPatientId(patientId ?? selectedPatientId)
     setSelectedDocumentType('continuation_request')

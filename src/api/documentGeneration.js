@@ -74,7 +74,7 @@ export async function generateTreatmentSummary(sourceText, clarifications = null
     { method: 'POST', body: JSON.stringify(body) },
   )
 
-  // ה-Agent ביקש הבהרות — מחזירים למסך לטפל בזה
+  // המלאכית ביקשה הבהרות — מחזירים למסך לטפל בזה
   if (needsClarification) {
     return { needsClarification: true, questions: questions ?? [] }
   }

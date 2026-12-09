@@ -274,14 +274,14 @@ export default function PatientWorkspaceScreen() {
                 <TrendingUp className="h-4 w-4" aria-hidden="true" />
                 סיכום סדרת טיפולים
               </button>
-              {/* Auto-Agent: reads existing docs and generates draft automatically */}
+              {/* Angel: reads existing docs and generates draft automatically */}
               <button
                 type="button"
                 onClick={() => openAutoGenerateContinuationRequest(selectedPatientId)}
                 className="flex items-center gap-1.5 rounded-lg border border-brand-500 bg-brand-600 px-3 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-brand-700"
               >
                 <Sparkles className="h-4 w-4" aria-hidden="true" />
-                ✨ בקשה להמשך (12 מפגשים)
+                מלאכית — בקשה להמשך (12 מפגשים)
               </button>
               <button
                 type="button"
