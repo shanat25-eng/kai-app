@@ -31,22 +31,41 @@ export default function RecordingConsentModal({ patientId, patientCode, onConsen
   const [agreed, setAgreed] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState(null)
+  const [attemptedSave, setAttemptedSave] = useState(false)
+  const [saved, setSaved] = useState(false)
 
   const today = formatDate(new Date().toISOString())
 
   async function handleSave() {
+    setAttemptedSave(true)
     if (!agreed) {
       setError('יש לסמן את תיבת ההסכמה לפני האישור.')
+      return
+    }
+    if (!clinician?.id) {
+      setError('שגיאה: פרטי הקלינאית חסרים. נסי להתחבר מחדש.')
+      return
+    }
+    if (!patientId) {
+      setError('שגיאה: מזהה מטופל חסר.')
       return
     }
     setIsSaving(true)
     setError(null)
     try {
       const row = await saveRecordingConsent(patientId, clinician.id, signatureData)
-      onConsented(row)
+      setSaved(true)
+      setTimeout(() => onConsented(row), 1200)
     } catch (err) {
-      console.error('kai: failed to save recording consent', err)
-      setError('שמירת ההסכמה נכשלה. נסי שוב.')
+      console.error('kai: failed to save recording consent', {
+        message: err?.message,
+        code: err?.code,
+        details: err?.details,
+        patientId,
+        clinicianId: clinician?.id,
+      })
+      const detail = err?.message ? ` (${err.message})` : ''
+      setError(`שמירת ההסכמה נכשלה${detail}. נסי שוב.`)
       setIsSaving(false)
     }
   }
@@ -122,7 +141,7 @@ export default function RecordingConsentModal({ patientId, patientCode, onConsen
           </div>
 
           {/* Agreement checkbox */}
-          <label className="flex cursor-pointer items-start gap-3">
+          <label className={`flex cursor-pointer items-start gap-3 rounded-lg p-2 transition-colors ${attemptedSave && !agreed ? 'bg-red-50 ring-1 ring-red-400' : ''}`}>
             <input
               type="checkbox"
               checked={agreed}
@@ -134,7 +153,14 @@ export default function RecordingConsentModal({ patientId, patientCode, onConsen
             </span>
           </label>
 
-          {error && (
+          {saved && (
+            <p role="status" className="flex items-center gap-1.5 text-sm font-medium text-success-700">
+              <CheckCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+              ההסכמה נשמרה בהצלחה
+            </p>
+          )}
+
+          {!saved && error && (
             <p role="alert" className="flex items-center gap-1.5 text-xs text-red-600">
               <TriangleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               {error}
@@ -154,11 +180,11 @@ export default function RecordingConsentModal({ patientId, patientCode, onConsen
           <button
             type="button"
             onClick={handleSave}
-            disabled={isSaving || !agreed}
+            disabled={isSaving || saved}
             className="flex items-center gap-1.5 rounded-lg bg-brand-600 px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
             <CheckCheck className="h-4 w-4" aria-hidden="true" />
-            {isSaving ? 'שומרת…' : 'אישור וסגירה'}
+            {saved ? 'נשמר ✓' : isSaving ? 'שומרת…' : 'אישור וסגירה'}
           </button>
         </div>
       </div>
