@@ -72,6 +72,7 @@ async function enrichPatient(patient) {
     representativeStatus,
     workflowBucket,
     pendingDocId: pendingDoc?.id ?? null,
+    pendingDocCreatedAt: pendingDoc?.createdAt ?? null,
     statusLine,
     hasInitialAssessment,
     hasSessionSummary,
@@ -198,11 +199,20 @@ export default function PatientsScreen() {
   }, [patients])
 
   const autoTasks = useMemo(() => {
+    const MS_3D = 3 * 24 * 60 * 60 * 1000
+    const now = Date.now()
     const tasks = []
     for (const p of patients) {
       if (p.workflowBucket === 'review') {
-        tasks.push({ id: `review-${p.id}`, priority: 'urgent', label: 'דחוף', patient: p, bucket: 'review',
-          text: `${p.displayCode} — יש מסמך ממתין לאישורך` })
+        const waitMs = p.pendingDocCreatedAt ? now - new Date(p.pendingDocCreatedAt).getTime() : 0
+        const isStale = waitMs >= MS_3D
+        if (isStale) {
+          tasks.push({ id: `review-${p.id}`, priority: 'urgent', label: 'דחוף', patient: p, bucket: 'review',
+            text: `${p.displayCode} — מסמך ממתין לאישורך כבר 3+ ימים` })
+        } else {
+          tasks.push({ id: `review-${p.id}`, priority: 'important', label: 'חשוב', patient: p, bucket: 'review',
+            text: `${p.displayCode} — יש מסמך ממתין לאישורך` })
+        }
       } else if (p.workflowBucket === 'draft') {
         tasks.push({ id: `draft-${p.id}`, priority: 'important', label: 'חשוב', patient: p, bucket: 'draft',
           text: `${p.displayCode} — ${p.statusLine ?? 'חסר מידע במסמך'}` })
@@ -290,8 +300,10 @@ export default function PatientsScreen() {
               onClick={() => setShowTaskDrawer(true)}
               title="משימות ממתינות — לפי עדיפות"
               className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
-                autoTasks.length > 0
-                  ? 'border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100'
+                autoTasks.some((t) => t.priority === 'urgent')
+                  ? 'border-red-200 bg-red-50 text-red-700 hover:bg-red-100'
+                  : autoTasks.length > 0
+                  ? 'border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100'
                   : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'
               }`}
             >
@@ -508,8 +520,8 @@ export default function PatientsScreen() {
                   {autoTasks.map((task) => {
                     const priorityStyle = {
                       urgent:    'bg-red-50 border-red-200 text-red-700',
-                      important: 'bg-purple-50 border-purple-200 text-purple-700',
-                      routine:   'bg-slate-50 border-slate-200 text-slate-600',
+                      important: 'bg-amber-50 border-amber-200 text-amber-700',
+                      routine:   'bg-green-50 border-green-200 text-green-700',
                     }[task.priority]
                     return (
                       <div key={task.id} className="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
