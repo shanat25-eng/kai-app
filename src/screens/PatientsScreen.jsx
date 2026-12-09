@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { UserRoundPlus, SearchX, TriangleAlert, Clock, PenLine, CheckCircle2, ChevronDown, ChevronUp } from 'lucide-react'
+import { UserRoundPlus, SearchX, TriangleAlert, Clock, PenLine, CheckCircle2, ChevronDown, ChevronUp, ListChecks, X } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useAppView } from '../context/AppViewContext'
 import { listPatients, createPatient, deletePatient } from '../api/patients'
@@ -119,6 +119,8 @@ export default function PatientsScreen() {
   const [showDone, setShowDone] = useState(false)
   const [statusTab, setStatusTab] = useState('active')
 
+  const [showTaskDrawer, setShowTaskDrawer] = useState(false)
+
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [deleteCandidate, setDeleteCandidate] = useState(null)
   const [isDeleting, setIsDeleting] = useState(false)
@@ -204,9 +206,11 @@ export default function PatientsScreen() {
     const group = basketGroups[key]
     if (group.length === 1) {
       navigateToPatient(group[0], key)
+      setShowTaskDrawer(false)
       return
     }
     setBasketFilter((prev) => (prev === key ? null : key))
+    setShowTaskDrawer(false)
     setTimeout(() => listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
   }
 
@@ -240,20 +244,37 @@ export default function PatientsScreen() {
     basketGroups.review.length === 0
   const hasActiveFilters = Boolean(searchValue.trim() || treatmentAreaFilter)
   const hasNoFilterResults = !isLoading && !loadError && filteredPatients.length === 0
+  const totalTaskCount = basketGroups.none.length + basketGroups.draft.length + basketGroups.review.length
 
   return (
     <div className="space-y-5">
       {/* Top bar */}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-2">
         <h1 className="text-lg font-bold text-slate-900">מטופלים</h1>
-        <button
-          type="button"
-          onClick={() => setIsModalOpen(true)}
-          className="flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-700"
-        >
-          <UserRoundPlus className="h-4 w-4" aria-hidden="true" />
-          מטופל חדש
-        </button>
+        <div className="flex items-center gap-2">
+          {!isLoading && patients.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowTaskDrawer(true)}
+              className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
+                totalTaskCount > 0
+                  ? 'border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100'
+                  : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'
+              }`}
+            >
+              <ListChecks className="h-4 w-4" aria-hidden="true" />
+              משימות{totalTaskCount > 0 ? ` (${totalTaskCount})` : ''}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => setIsModalOpen(true)}
+            className="flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-700"
+          >
+            <UserRoundPlus className="h-4 w-4" aria-hidden="true" />
+            מטופל חדש
+          </button>
+        </div>
       </div>
 
       {loadError && (
@@ -263,95 +284,6 @@ export default function PatientsScreen() {
       )}
 
       {hasNoPatientsAtAll && <PatientsEmptyState onAddPatient={() => setIsModalOpen(true)} />}
-
-      {/* ── Baskets ── */}
-      {!hasNoPatientsAtAll && (
-        <div className="space-y-3">
-          {/* All-done celebration — replaces 3 empty baskets */}
-          {allBasketsDone && !basketFilter && (
-            <div className="rounded-xl border border-success-200 bg-success-50 px-6 py-8 text-center">
-              <CheckCircle2 className="mx-auto h-10 w-10 text-success-600" aria-hidden="true" />
-              <h2 className="mt-3 text-xl font-bold text-success-700">כל הדוחות מאושרים</h2>
-              <p className="mt-1 text-sm text-slate-500">אין פריטים ממתינים כרגע. עבודה מצוינת!</p>
-            </div>
-          )}
-
-          {(!allBasketsDone || basketFilter) && (isLoading
-            ? BASKETS.map(({ key }) => (
-                <div key={key} className="h-24 animate-pulse rounded-xl border border-slate-200 bg-slate-100" />
-              ))
-            : BASKETS.map(({ key, Icon, title, subtitle, buttonLabel }) => {
-                const group = basketGroups[key]
-                const count = group.length
-                const isActive = basketFilter === key
-                const CHIP_LIMIT = 8
-                const visibleCodes = group.slice(0, CHIP_LIMIT)
-                const overflow = count - CHIP_LIMIT
-                return (
-                  <div
-                    key={key}
-                    className={`rounded-xl border p-5 transition-colors ${
-                      isActive ? 'border-brand-200 bg-brand-50' : 'border-slate-200 bg-white'
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <Icon
-                            className={`h-5 w-5 shrink-0 ${isActive ? 'text-brand-600' : 'text-slate-400'}`}
-                            aria-hidden="true"
-                          />
-                          <h2 className="text-lg font-bold text-slate-900">{title}</h2>
-                          <span
-                            className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                              count === 0
-                                ? 'bg-slate-100 text-slate-400'
-                                : 'bg-slate-200 text-slate-700'
-                            }`}
-                          >
-                            {count}
-                          </span>
-                        </div>
-                        <p className="mt-1 text-sm text-slate-500">{subtitle}</p>
-
-                        {count === 0 ? (
-                          <div className="mt-2 flex items-center gap-1.5 text-xs text-success-700">
-                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            הכל מסודר
-                          </div>
-                        ) : (
-                          <div className="mt-3 flex flex-wrap items-center gap-1.5">
-                            {visibleCodes.map((p) => (
-                              <button
-                                key={p.id}
-                                type="button"
-                                onClick={() => navigateToPatient(p, key)}
-                                className="rounded-md bg-brand-50 px-2.5 py-0.5 text-xs font-semibold text-brand-700 transition-colors hover:bg-brand-100"
-                              >
-                                {p.displayCode}
-                              </button>
-                            ))}
-                            {overflow > 0 && (
-                              <span className="text-xs text-slate-400">+{overflow} נוספים</span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => handleBasketClick(key)}
-                        disabled={count === 0}
-                        className="mt-0.5 shrink-0 rounded-lg bg-brand-600 px-5 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        {count === 1 ? buttonLabel : count > 1 ? `${buttonLabel} (${count})` : buttonLabel}
-                      </button>
-                    </div>
-                  </div>
-                )
-              })
-          )}
-        </div>
-      )}
 
       {/* ── Retention warnings ── */}
       {!isLoading && retentionWarnings.length > 0 && (
@@ -495,6 +427,99 @@ export default function PatientsScreen() {
 
       {isModalOpen && (
         <PatientFormModal onClose={() => setIsModalOpen(false)} onSubmit={handleCreatePatient} />
+      )}
+
+      {/* ── Task drawer ── */}
+      {showTaskDrawer && (
+        <div className="fixed inset-0 z-50 flex justify-start" dir="rtl">
+          {/* backdrop */}
+          <div
+            className="absolute inset-0 bg-black/30"
+            onClick={() => setShowTaskDrawer(false)}
+          />
+          {/* panel — slides in from right (RTL start) */}
+          <div className="relative z-10 flex h-full w-full max-w-sm flex-col bg-white shadow-2xl">
+            {/* drawer header */}
+            <div className="flex shrink-0 items-center justify-between border-b border-slate-100 px-5 py-4">
+              <h2 className="text-base font-bold text-slate-900">משימות</h2>
+              <button
+                type="button"
+                onClick={() => setShowTaskDrawer(false)}
+                aria-label="סגור"
+                className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+              >
+                <X className="h-5 w-5" aria-hidden="true" />
+              </button>
+            </div>
+
+            {/* drawer body */}
+            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
+              {allBasketsDone && (
+                <div className="rounded-xl border border-success-200 bg-success-50 px-5 py-6 text-center">
+                  <CheckCircle2 className="mx-auto h-8 w-8 text-success-600" aria-hidden="true" />
+                  <p className="mt-2 text-sm font-bold text-success-700">כל הדוחות מאושרים</p>
+                  <p className="mt-0.5 text-xs text-slate-500">אין פריטים ממתינים כרגע.</p>
+                </div>
+              )}
+
+              {!allBasketsDone && BASKETS.map(({ key, Icon, title, subtitle, buttonLabel }) => {
+                const group = basketGroups[key]
+                const count = group.length
+                const CHIP_LIMIT = 8
+                const visibleCodes = group.slice(0, CHIP_LIMIT)
+                const overflow = count - CHIP_LIMIT
+                return (
+                  <div key={key} className="rounded-xl border border-slate-200 bg-white p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <Icon className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
+                          <span className="text-sm font-bold text-slate-900">{title}</span>
+                          <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                            count === 0 ? 'bg-slate-100 text-slate-400' : 'bg-slate-200 text-slate-700'
+                          }`}>{count}</span>
+                        </div>
+                        <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>
+
+                        {count === 0 ? (
+                          <div className="mt-2 flex items-center gap-1 text-xs text-success-700">
+                            <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            הכל מסודר
+                          </div>
+                        ) : (
+                          <div className="mt-2 flex flex-wrap items-center gap-1">
+                            {visibleCodes.map((p) => (
+                              <button
+                                key={p.id}
+                                type="button"
+                                onClick={() => { navigateToPatient(p, key); setShowTaskDrawer(false) }}
+                                className="rounded-md bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700 hover:bg-brand-100"
+                              >
+                                {p.displayCode}
+                              </button>
+                            ))}
+                            {overflow > 0 && (
+                              <span className="text-xs text-slate-400">+{overflow}</span>
+                            )}
+                          </div>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleBasketClick(key)}
+                        disabled={count === 0}
+                        className="shrink-0 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-40"
+                      >
+                        {count > 1 ? `${buttonLabel} (${count})` : buttonLabel}
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        </div>
       )}
 
       {deleteCandidate && (
