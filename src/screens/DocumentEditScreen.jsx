@@ -29,7 +29,7 @@ import {
   logDocumentExport,
   sectionsToText,
 } from '../api/documents'
-import { DOCUMENT_TYPE_CONFIG } from '../constants/documentType'
+import { DOCUMENT_TYPE, DOCUMENT_TYPE_CONFIG } from '../constants/documentType'
 import StatusBadge from '../components/common/StatusBadge'
 import { findIdentifyingInfo } from '../utils/privacyGuard'
 import { diffAuthorship } from '../utils/textDiff'
@@ -73,7 +73,7 @@ export default function DocumentEditScreen() {
   const [rephrase, setRephrase] = useState(EMPTY_REPHRASE)
 
   // "תקועה? שאלי את מלאכית" — עזרה ברמת מסמך
-  const [angelHelpPanel, setAngelHelpPanel] = useState({ open: false, step: 'choose', helpType: null, sectionKey: null, loading: false, result: null, error: null })
+  const [angelHelpPanel, setAngelHelpPanel] = useState({ open: false, step: 'choose', helpType: null, sectionKey: null, seriesAudience: 'continuation', audienceOtherText: '', loading: false, result: null, error: null })
 
   // הקלטה ותמלול ישירות לתוך סעיף בעריכה
   const [isRecording, setIsRecording] = useState(false)
@@ -406,7 +406,15 @@ export default function DocumentEditScreen() {
       .join('\n')
     setAngelHelpPanel((p) => ({ ...p, loading: true, error: null, result: null }))
     try {
-      const data = await angelHelp({ helpType, sectionText, sectionLabel: section?.label, allSectionsText })
+      const data = await angelHelp({
+        helpType,
+        sectionText,
+        sectionLabel: section?.label,
+        allSectionsText,
+        documentType: currentDocument.documentType,
+        seriesAudience: angelHelpPanel.seriesAudience,
+        audienceOtherText: angelHelpPanel.audienceOtherText,
+      })
       setAngelHelpPanel((p) => ({ ...p, loading: false, result: data }))
     } catch (err) {
       console.error('angel-help UI error:', err)
@@ -535,7 +543,7 @@ export default function DocumentEditScreen() {
           {!angelHelpPanel.open ? (
             <button
               type="button"
-              onClick={() => setAngelHelpPanel({ open: true, step: 'choose', helpType: null, sectionKey: null, loading: false, result: null, error: null })}
+              onClick={() => setAngelHelpPanel({ open: true, step: 'choose', helpType: null, sectionKey: null, seriesAudience: 'continuation', audienceOtherText: '', loading: false, result: null, error: null })}
               className="flex items-center gap-2 text-sm font-medium text-brand-700 hover:text-brand-900"
             >
               <Sparkles className="h-4 w-4" aria-hidden="true" />
@@ -546,11 +554,13 @@ export default function DocumentEditScreen() {
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 text-sm font-bold text-brand-800">
                   <Sparkles className="h-4 w-4" aria-hidden="true" />
-                  מלאכית עוזרת
+                  {currentDocument.documentType === DOCUMENT_TYPE.SERIES_SUMMARY
+                    ? 'מלאכית — סיכום סדרה'
+                    : 'מלאכית עוזרת'}
                 </span>
                 <button
                   type="button"
-                  onClick={() => setAngelHelpPanel({ open: false, step: 'choose', helpType: null, sectionKey: null, loading: false, result: null, error: null })}
+                  onClick={() => setAngelHelpPanel({ open: false, step: 'choose', helpType: null, sectionKey: null, seriesAudience: 'continuation', audienceOtherText: '', loading: false, result: null, error: null })}
                   className="rounded p-1 text-slate-400 hover:text-slate-700"
                   aria-label="סגור"
                 >
@@ -561,7 +571,6 @@ export default function DocumentEditScreen() {
               {/* Step 1: choose help type */}
               {angelHelpPanel.step === 'choose' && (
                 <div className="space-y-2">
-                  <p className="text-xs text-slate-600">מה אני יכולה לעזור? בחרי סעיף ואז סוג עזרה.</p>
                   <div className="space-y-1">
                     <label className="text-xs font-semibold text-slate-700">בחרי סעיף:</label>
                     <select
@@ -575,27 +584,86 @@ export default function DocumentEditScreen() {
                       ))}
                     </select>
                   </div>
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {[
-                      { type: 'rephrase',   label: 'ניסוח אחר (2 אפשרויות)', desc: 'אקבל 2 ניסוחים חלופיים' },
-                      { type: 'missing',    label: 'מה חסר?',                desc: 'מה כדאי להוסיף לסעיף' },
-                      { type: 'diagnosis',  label: 'כיוונים אבחנתיים',       desc: 'כיוונים לחשיבה — לא אבחנה מוגמרת' },
-                    ].map(({ type, label, desc }) => (
-                      <button
-                        key={type}
-                        type="button"
-                        disabled={!angelHelpPanel.sectionKey}
-                        onClick={() => {
-                          setAngelHelpPanel((p) => ({ ...p, helpType: type, step: 'result' }))
-                          runAngelHelp(type, angelHelpPanel.sectionKey)
-                        }}
-                        className="flex flex-col rounded-xl border border-brand-200 bg-white px-3 py-2 text-right transition-colors hover:bg-brand-50 disabled:opacity-40 disabled:cursor-not-allowed"
-                      >
-                        <span className="text-sm font-semibold text-brand-800">{label}</span>
-                        <span className="text-xs text-slate-500">{desc}</span>
-                      </button>
-                    ))}
-                  </div>
+
+                  {currentDocument.documentType === DOCUMENT_TYPE.SERIES_SUMMARY ? (
+                    /* ── SERIES SUMMARY HELP — audience-aware ── */
+                    <div className="space-y-2">
+                      <p className="text-xs text-slate-600">עזרה מותאמת לסיכום סדרה — בחרי קהל יעד:</p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {[
+                          { value: 'continuation', label: '🏥 המשך טיפול' },
+                          { value: 'vaadat',        label: '🏫 ועדת חינוך' },
+                          { value: 'bituach_leumi', label: '📋 ביטוח לאומי' },
+                          { value: 'other',         label: '✏️ אחר' },
+                        ].map(({ value, label }) => (
+                          <button
+                            key={value}
+                            type="button"
+                            onClick={() => setAngelHelpPanel((p) => ({ ...p, seriesAudience: value }))}
+                            className={`rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                              angelHelpPanel.seriesAudience === value
+                                ? 'border-brand-400 bg-brand-100 text-brand-800'
+                                : 'border-slate-200 bg-white text-slate-700 hover:bg-brand-50'
+                            }`}
+                          >
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                      {angelHelpPanel.seriesAudience === 'other' && (
+                        <input
+                          type="text"
+                          placeholder="לנידון: (רשמי מטרה)"
+                          value={angelHelpPanel.audienceOtherText}
+                          onChange={(e) => setAngelHelpPanel((p) => ({ ...p, audienceOtherText: e.target.value }))}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-800 focus:border-brand-400 focus:outline-none"
+                        />
+                      )}
+                      <div className="flex flex-wrap gap-2 pt-1">
+                        {[
+                          { type: 'audience_tone',    label: 'שפה מתאימה לקהל', desc: '2 ניסוחים מותאמי קהל' },
+                          { type: 'audience_missing', label: 'מה חסר לקהל זה',  desc: 'מה הקהל הזה צריך לראות' },
+                        ].map(({ type, label, desc }) => (
+                          <button
+                            key={type}
+                            type="button"
+                            disabled={!angelHelpPanel.sectionKey}
+                            onClick={() => {
+                              setAngelHelpPanel((p) => ({ ...p, helpType: type, step: 'result' }))
+                              runAngelHelp(type, angelHelpPanel.sectionKey)
+                            }}
+                            className="flex flex-col rounded-xl border border-brand-200 bg-white px-3 py-2 text-right transition-colors hover:bg-brand-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                          >
+                            <span className="text-sm font-semibold text-brand-800">{label}</span>
+                            <span className="text-xs text-slate-500">{desc}</span>
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    /* ── GENERAL HELP WHEN STUCK ── */
+                    <div className="flex flex-wrap gap-2 pt-1">
+                      {[
+                        { type: 'rephrase',  label: 'ניסוח אחר (2 אפשרויות)', desc: 'אקבל 2 ניסוחים חלופיים' },
+                        { type: 'missing',   label: 'מה חסר?',                desc: 'מה כדאי להוסיף לסעיף' },
+                        { type: 'diagnosis', label: 'כיוונים אבחנתיים',       desc: 'כיוונים לחשיבה — לא אבחנה מוגמרת' },
+                      ].map(({ type, label, desc }) => (
+                        <button
+                          key={type}
+                          type="button"
+                          disabled={!angelHelpPanel.sectionKey}
+                          onClick={() => {
+                            setAngelHelpPanel((p) => ({ ...p, helpType: type, step: 'result' }))
+                            runAngelHelp(type, angelHelpPanel.sectionKey)
+                          }}
+                          className="flex flex-col rounded-xl border border-brand-200 bg-white px-3 py-2 text-right transition-colors hover:bg-brand-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          <span className="text-sm font-semibold text-brand-800">{label}</span>
+                          <span className="text-xs text-slate-500">{desc}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
 

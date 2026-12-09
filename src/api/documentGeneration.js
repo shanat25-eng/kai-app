@@ -205,9 +205,9 @@ export async function generateClinicalDocument({ documentType, sourceText, patie
  * helpType: 'rephrase' | 'missing' | 'diagnosis'
  * מחזיר: { suggestions } | { missing } | { directions }
  */
-export async function angelHelp({ helpType, sectionText, sectionLabel, allSectionsText }) {
+export async function angelHelp({ helpType, sectionText, sectionLabel, allSectionsText, documentType, seriesAudience, audienceOtherText }) {
   return apiRequest('/angel-help', {
     method: 'POST',
-    body: JSON.stringify({ helpType, sectionText, sectionLabel, allSectionsText }),
+    body: JSON.stringify({ helpType, sectionText, sectionLabel, allSectionsText, documentType, seriesAudience, audienceOtherText }),
   })
 }
