@@ -102,7 +102,8 @@ export default function PatientWorkspaceScreen() {
   const sessionDocs = documents.filter((d) => d.documentType === DOCUMENT_TYPE.SESSION_SUMMARY)
   const seriesDocs = documents.filter((d) =>
     d.documentType === DOCUMENT_TYPE.SERIES_SUMMARY ||
-    d.documentType === DOCUMENT_TYPE.CONTINUATION_REQUEST,
+    d.documentType === DOCUMENT_TYPE.CONTINUATION_REQUEST ||
+    d.documentType === DOCUMENT_TYPE.PLACEMENT_COMMITTEE,
   )
 
   // סטטוס לכל שלב
@@ -290,6 +291,14 @@ export default function PatientWorkspaceScreen() {
               >
                 <FileClock className="h-4 w-4" aria-hidden="true" />
                 בקשה ידנית
+              </button>
+              <button
+                type="button"
+                onClick={() => openCreateClinicalDocument(DOCUMENT_TYPE.PLACEMENT_COMMITTEE)}
+                className="flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-sm font-medium text-brand-700 transition-colors hover:bg-brand-100"
+              >
+                <FileText className="h-4 w-4" aria-hidden="true" />
+                ועדת פילוח / זכאות ואפיון
               </button>
             </div>
           </StepSection>
