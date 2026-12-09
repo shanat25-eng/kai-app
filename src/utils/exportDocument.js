@@ -179,7 +179,7 @@ export function downloadDocumentAsWord({ doc, patient, clinicianName, licenseNum
   const safeCode = (patient?.displayCode ?? 'doc').replace(/[^\w\u0590-\u05ff-]+/g, '_')
   const typeTag = doc.documentType ?? 'doc'
   a.href = url
-  a.download = `kai-${typeTag}-${safeCode}-v${doc.version}.doc`
+  a.download = `${typeTag}-${safeCode}-v${doc.version}.doc`
   a.click()
   URL.revokeObjectURL(url)
 }
