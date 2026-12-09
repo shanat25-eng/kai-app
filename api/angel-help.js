@@ -1,11 +1,12 @@
-import OpenAI from 'openai'
-
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
+import { requireAuthenticatedUser } from './_auth.js'
 
 const SYSTEM = `את מלאכית, עוזרת ה-AI של k.ai לקלינאיות תקשורת. הכתיבה שלך: עברית, לשון נקבה, מקצועית-חמה, ענייניות. לעולם אל תמציאי מידע. לעולם אל תשלחי כלום בעצמך — הקלינאית בלבד מאשרת ומחליטה. אל תציעי אבחנה מוגמרת — רק כיוונים.`
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
+
+  const authError = await requireAuthenticatedUser(req, res)
+  if (authError) return
 
   const { helpType, sectionText, sectionLabel, allSectionsText } = req.body ?? {}
   if (!helpType || !sectionText?.trim()) {
@@ -44,20 +45,35 @@ ${allSectionsText ? `\nהקשר המסמך:\n${allSectionsText}\n` : ''}
   }
 
   try {
-    const completion = await openai.chat.completions.create({
-      model: 'gpt-4o-mini',
-      temperature: 0.7,
-      response_format: { type: 'json_object' },
-      messages: [
-        { role: 'system', content: SYSTEM },
-        { role: 'user', content: userPrompt },
-      ],
+    const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+      },
+      body: JSON.stringify({
+        model: 'gpt-4o-mini',
+        temperature: 0.7,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: SYSTEM },
+          { role: 'user', content: userPrompt },
+        ],
+      }),
     })
-    const raw = completion.choices[0]?.message?.content ?? '{}'
+
+    if (!resp.ok) {
+      const errText = await resp.text().catch(() => '')
+      console.error('angel-help OpenAI error:', resp.status, errText.slice(0, 300))
+      return res.status(502).json({ error: 'שגיאה בקריאה ל-AI' })
+    }
+
+    const json = await resp.json()
+    const raw = json.choices[0]?.message?.content ?? '{}'
     const parsed = JSON.parse(raw)
     return res.status(200).json({ [responseKey]: parsed[responseKey] ?? [] })
   } catch (err) {
     console.error('angel-help error:', err)
-    return res.status(500).json({ error: 'שגיאה בקריאה ל-AI. נסי שוב.' })
+    return res.status(500).json({ error: 'שגיאה פנימית' })
   }
 }

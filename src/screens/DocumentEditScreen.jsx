@@ -409,7 +409,8 @@ export default function DocumentEditScreen() {
       const data = await angelHelp({ helpType, sectionText, sectionLabel: section?.label, allSectionsText })
       setAngelHelpPanel((p) => ({ ...p, loading: false, result: data }))
     } catch (err) {
-      setAngelHelpPanel((p) => ({ ...p, loading: false, error: err.message ?? 'שגיאה. נסי שוב.' }))
+      console.error('angel-help UI error:', err)
+      setAngelHelpPanel((p) => ({ ...p, loading: false, error: 'מלאכית לא הצליחה עכשיו, נסי שוב' }))
     }
   }
 
