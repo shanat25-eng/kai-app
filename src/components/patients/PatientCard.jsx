@@ -8,7 +8,7 @@ const REQUIRED_DOCS = [
   { type: DOCUMENT_TYPE.INITIAL_ASSESSMENT, label: 'אבחון ראשוני' },
   { type: DOCUMENT_TYPE.SESSION_SUMMARY,    label: 'סיכום מפגש' },
   { type: DOCUMENT_TYPE.SERIES_SUMMARY,     label: 'סיכום סדרת טיפולים' },
-  { type: DOCUMENT_TYPE.CONTINUATION_REQUEST, label: 'בקשה להמשך טיפול' },
+  { type: DOCUMENT_TYPE.CONTINUATION_REQUEST, label: 'בקשה להמשך סדרת טיפולים' },
 ]
 
 // ── Circular progress ring ─────────────────────────────────────────────────

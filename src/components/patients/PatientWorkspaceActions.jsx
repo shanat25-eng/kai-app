@@ -23,7 +23,7 @@ const ACTIONS = [
   },
   {
     key: DOCUMENT_TYPE.CONTINUATION_REQUEST,
-    label: 'בקשה להמשך טיפול',
+    label: 'בקשה להמשך סדרת טיפולים',
     description: 'טיוטת בקשה מנומקת לקופת חולים / ועדה',
     icon: FileClock,
   },

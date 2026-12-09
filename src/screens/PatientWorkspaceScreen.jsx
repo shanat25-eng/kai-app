@@ -281,7 +281,7 @@ export default function PatientWorkspaceScreen() {
                 className="flex items-center gap-1.5 rounded-lg border border-brand-500 bg-brand-600 px-3 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-brand-700"
               >
                 <Sparkles className="h-4 w-4" aria-hidden="true" />
-                מלאכית — בקשה להמשך טיפול
+                מלאכית — בקשה להמשך סדרת טיפולים
               </button>
               <button
                 type="button"

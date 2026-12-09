@@ -9,5 +9,5 @@ export const DOCUMENT_TYPE_CONFIG = {
   [DOCUMENT_TYPE.INITIAL_ASSESSMENT]: { label: 'אבחון ראשוני' },
   [DOCUMENT_TYPE.SESSION_SUMMARY]: { label: 'סיכום מפגש' },
   [DOCUMENT_TYPE.SERIES_SUMMARY]: { label: 'סיכום סדרת טיפולים' },
-  [DOCUMENT_TYPE.CONTINUATION_REQUEST]: { label: 'בקשה להמשך טיפול' },
+  [DOCUMENT_TYPE.CONTINUATION_REQUEST]: { label: 'בקשה להמשך סדרת טיפולים' },
 }
