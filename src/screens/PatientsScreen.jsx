@@ -502,7 +502,7 @@ export default function PatientsScreen() {
 
             {/* drawer body */}
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
-              {allBasketsDone && (
+              {autoTasks.length === 0 && (
                 <div className="rounded-xl border border-success-200 bg-success-50 px-5 py-6 text-center">
                   <CheckCircle2 className="mx-auto h-8 w-8 text-success-600" aria-hidden="true" />
                   <p className="mt-2 text-sm font-bold text-success-700">כל הדוחות מאושרים</p>
@@ -518,15 +518,20 @@ export default function PatientsScreen() {
                     מלאכית מציעה
                   </p>
                   {autoTasks.map((task) => {
-                    const priorityStyle = {
-                      urgent:    'bg-red-50 border-red-200 text-red-700',
+                    const badgeStyle = {
+                      urgent:    'bg-red-50 border-red-500 text-red-700',
                       important: 'bg-amber-50 border-amber-200 text-amber-700',
                       routine:   'bg-green-50 border-green-200 text-green-700',
                     }[task.priority]
+                    const cardBorder = {
+                      urgent:    'border-2 border-red-500',
+                      important: 'border border-amber-200',
+                      routine:   'border border-green-200',
+                    }[task.priority]
                     return (
-                      <div key={task.id} className="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
+                      <div key={task.id} className={`rounded-xl bg-white p-3 space-y-2 ${cardBorder}`}>
                         <div className="flex items-center justify-between gap-2">
-                          <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${priorityStyle}`}>
+                          <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${badgeStyle}`}>
                             {task.label}
                           </span>
                         </div>
@@ -544,61 +549,6 @@ export default function PatientsScreen() {
                 </div>
               )}
 
-              {!allBasketsDone && BASKETS.map(({ key, Icon, title, subtitle, buttonLabel }) => {
-                const group = basketGroups[key]
-                const count = group.length
-                const CHIP_LIMIT = 8
-                const visibleCodes = group.slice(0, CHIP_LIMIT)
-                const overflow = count - CHIP_LIMIT
-                return (
-                  <div key={key} className="rounded-xl border border-slate-200 bg-white p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-2">
-                          <Icon className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
-                          <span className="text-sm font-bold text-slate-900">{title}</span>
-                          <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                            count === 0 ? 'bg-slate-100 text-slate-400' : 'bg-slate-200 text-slate-700'
-                          }`}>{count}</span>
-                        </div>
-                        <p className="mt-0.5 text-xs text-slate-500">{subtitle}</p>
-
-                        {count === 0 ? (
-                          <div className="mt-2 flex items-center gap-1 text-xs text-success-700">
-                            <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
-                            הכל מסודר
-                          </div>
-                        ) : (
-                          <div className="mt-2 flex flex-wrap items-center gap-1">
-                            {visibleCodes.map((p) => (
-                              <button
-                                key={p.id}
-                                type="button"
-                                onClick={() => { navigateToPatient(p, key); setShowTaskDrawer(false) }}
-                                className="rounded-md bg-brand-50 px-2 py-0.5 text-xs font-semibold text-brand-700 hover:bg-brand-100"
-                              >
-                                {p.displayCode}
-                              </button>
-                            ))}
-                            {overflow > 0 && (
-                              <span className="text-xs text-slate-400">+{overflow}</span>
-                            )}
-                          </div>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => handleBasketClick(key)}
-                        disabled={count === 0}
-                        className="shrink-0 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-40"
-                      >
-                        {count > 1 ? `${buttonLabel} (${count})` : buttonLabel}
-                      </button>
-                    </div>
-                  </div>
-                )
-              })}
             </div>
           </div>
         </div>
