@@ -9,6 +9,22 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;')
 }
 
+function calcAgeForExport(birthDateDDMMYYYY) {
+  if (!birthDateDDMMYYYY || !/^\d{2}\/\d{2}\/\d{4}$/.test(birthDateDDMMYYYY)) return null
+  const [d, m, y] = birthDateDDMMYYYY.split('/').map(Number)
+  const birth = new Date(y, m - 1, d)
+  const now = new Date()
+  if (isNaN(birth.getTime()) || birth > now) return null
+  let years = now.getFullYear() - birth.getFullYear()
+  let months = now.getMonth() - birth.getMonth()
+  if (now.getDate() < birth.getDate()) months--
+  if (months < 0) { years--; months += 12 }
+  if (years < 0) return null
+  if (years === 0) return `${months} חודשים`
+  if (months === 0) return `${years} שנים`
+  return `${years} שנים ו-${months} חודשים`
+}
+
 function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinicianTitle, clinicianClinic, clinicianAddress, clinicianPhone, clinicianLogo, localPatientName, localDetails }) {
   const d = localDetails ?? {}
   const name = localPatientName || d.name || ''
@@ -16,6 +32,7 @@ function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinic
   const approvedDate = doc.approvedAt ? formatDate(doc.approvedAt) : formatDate(doc.createdAt)
 
   const hearingStr = [d.hearingTestDate, d.hearingTestResult].filter(Boolean).join(' ') || null
+  const ageStr = calcAgeForExport(d.birthDate)
 
   function infoLine(label, value) {
     if (!value) return ''
@@ -26,6 +43,7 @@ function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinic
     infoLine('שם המטופל/ת', name),
     infoLine('ת.ז.', d.idNumber),
     infoLine('תאריך לידה', d.birthDate),
+    infoLine('גיל', ageStr),
     infoLine('קופת חולים', d.healthFund),
     infoLine('קבוצת גיל', patient?.ageRange),
     infoLine('תחום טיפול', patient?.treatmentArea),
