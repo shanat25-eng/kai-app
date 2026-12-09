@@ -11,7 +11,36 @@ import {
   parseTreatmentAreas,
   formatTreatmentAreas,
 } from '../../constants/patientOptions'
+import { ISRAELI_CITIES } from '../../constants/israeliCities'
 import { checkForIdentifyingInfo } from '../../utils/privacyGuard'
+
+function calcAge(birthDateDDMMYYYY) {
+  if (!birthDateDDMMYYYY || !/^\d{2}\/\d{2}\/\d{4}$/.test(birthDateDDMMYYYY)) return null
+  const [d, m, y] = birthDateDDMMYYYY.split('/').map(Number)
+  const birth = new Date(y, m - 1, d)
+  const now = new Date()
+  if (isNaN(birth.getTime()) || birth > now) return null
+  let years = now.getFullYear() - birth.getFullYear()
+  let months = now.getMonth() - birth.getMonth()
+  if (now.getDate() < birth.getDate()) months--
+  if (months < 0) { years--; months += 12 }
+  if (years < 0) return null
+  if (years === 0) return `${months} חודשים`
+  if (months === 0) return `${years} שנים`
+  return `${years} שנים ו-${months} חודשים`
+}
+
+function toInputDate(ddmmyyyy) {
+  if (!ddmmyyyy || !/^\d{2}\/\d{2}\/\d{4}$/.test(ddmmyyyy)) return ''
+  const [d, m, y] = ddmmyyyy.split('/')
+  return `${y}-${m}-${d}`
+}
+
+function fromInputDate(yyyymmdd) {
+  if (!yyyymmdd) return ''
+  const [y, m, d] = yyyymmdd.split('-')
+  return `${d}/${m}/${y}`
+}
 
 const AGE_SELECT_OPTIONS = [...AGE_RANGE_OPTIONS, OTHER_TREATMENT_AREA]
 
@@ -348,8 +377,10 @@ export default function PatientWorkspaceHeader({ patient, onPatientUpdate }) {
 }
 
 const _emptyDetails = {
-  name: '', idNumber: '', birthDate: '', address: '', healthFund: '',
-  parentNames: '', referralSource: '', hearingTestDate: '', hearingTestResult: '',
+  name: '', idNumber: '', birthDate: '',
+  city: '', street: '', houseNumber: '', address: '',
+  healthFund: '', parentNames: '', referralSource: '',
+  hearingTestDate: '', hearingTestResult: '',
   additionalDiagnoses: '', frameworkType: '', frameworkRecommendations: '',
 }
 
@@ -368,6 +399,13 @@ function LocalNameField({ displayCode, patient, clinician }) {
 
   function update(field, value) {
     const next = { ...details, [field]: value }
+    setDetails(next)
+    setLocalPatientDetails(displayCode, next).catch(console.error)
+  }
+
+  function updateAddress(field, value) {
+    const next = { ...details, [field]: value }
+    next.address = [next.city, next.street, next.houseNumber].filter(Boolean).join(', ')
     setDetails(next)
     setLocalPatientDetails(displayCode, next).catch(console.error)
   }
@@ -580,31 +618,79 @@ ${htmlTag}
 
       <p className="mb-2 text-xs text-slate-400 font-medium">פרטים אישיים</p>
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        {/* שם */}
         <div>
           <label className={labelCls}>שם מטופל/ת</label>
           <input type="text" value={details.name} onChange={(e) => update('name', e.target.value)}
             placeholder="שם מלא" className={inputCls} />
         </div>
+
+        {/* ת.ז — ספרות בלבד, 9 ספרות */}
         <div>
-          <label className={labelCls}>ת.ז</label>
-          <input type="text" value={details.idNumber} onChange={(e) => update('idNumber', e.target.value)}
-            placeholder="מספר זהות" className={inputCls} />
+          <label className={labelCls}>ת.ז <span className="font-normal text-slate-400">(9 ספרות)</span></label>
+          <input
+            type="text"
+            inputMode="numeric"
+            maxLength={9}
+            value={details.idNumber}
+            onChange={(e) => update('idNumber', e.target.value.replace(/\D/g, ''))}
+            placeholder="000000000"
+            className={`${inputCls} ${details.idNumber && details.idNumber.length !== 9 ? 'border-red-400 bg-red-50' : ''}`}
+          />
+          {details.idNumber && details.idNumber.length !== 9 && (
+            <p className="mt-1 flex items-center gap-1 text-xs text-red-600">
+              <TriangleAlert className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              ת.ז חייבת להכיל בדיוק 9 ספרות
+            </p>
+          )}
         </div>
+
+        {/* תאריך לידה — date picker + גיל אוטומטי */}
         <div>
           <label className={labelCls}>תאריך לידה</label>
-          <input type="text" value={details.birthDate} onChange={(e) => update('birthDate', e.target.value)}
-            placeholder="למשל: 15/03/2015" className={inputCls} />
+          <input
+            type="date"
+            value={toInputDate(details.birthDate)}
+            max={new Date().toISOString().split('T')[0]}
+            onChange={(e) => update('birthDate', fromInputDate(e.target.value))}
+            className={inputCls}
+          />
+          {details.birthDate && calcAge(details.birthDate) && (
+            <p className="mt-1 text-xs font-medium text-brand-700">גיל: {calcAge(details.birthDate)}</p>
+          )}
         </div>
+
+        {/* קופת חולים */}
         <div>
           <label className={labelCls}>קופת חולים</label>
           <input type="text" value={details.healthFund} onChange={(e) => update('healthFund', e.target.value)}
             placeholder="מכבי / כללית / מאוחדת / לאומית" className={inputCls} />
         </div>
-        <div className="sm:col-span-2">
-          <label className={labelCls}>כתובת</label>
-          <input type="text" value={details.address} onChange={(e) => update('address', e.target.value)}
-            placeholder="רחוב, עיר" className={inputCls} />
+
+        {/* עיר — dropdown */}
+        <div>
+          <label className={labelCls}>עיר</label>
+          <select value={details.city} onChange={(e) => updateAddress('city', e.target.value)} className={inputCls}>
+            {ISRAELI_CITIES.map((c) => (
+              <option key={c} value={c}>{c || '— בחרי עיר —'}</option>
+            ))}
+          </select>
         </div>
+
+        {/* רחוב */}
+        <div>
+          <label className={labelCls}>רחוב</label>
+          <input type="text" value={details.street} onChange={(e) => updateAddress('street', e.target.value)}
+            placeholder="שם הרחוב" className={inputCls} />
+        </div>
+
+        {/* מספר בית */}
+        <div>
+          <label className={labelCls}>מספר בית</label>
+          <input type="text" value={details.houseNumber} onChange={(e) => updateAddress('houseNumber', e.target.value)}
+            placeholder="מס׳" className={inputCls} />
+        </div>
+
         <div className="sm:col-span-2">
           <label className={labelCls}>שמות הורים</label>
           <input type="text" value={details.parentNames} onChange={(e) => update('parentNames', e.target.value)}
