@@ -49,6 +49,8 @@ async function enrichPatient(patient) {
   const docTypes = new Set(documents.map((d) => d.documentType))
   const hasInitialAssessment = docTypes.has(DOCUMENT_TYPE.INITIAL_ASSESSMENT)
   const hasSessionSummary = docTypes.has(DOCUMENT_TYPE.SESSION_SUMMARY)
+  const hasSeriesSummary = docTypes.has(DOCUMENT_TYPE.SERIES_SUMMARY)
+  const hasContinuationRequest = docTypes.has(DOCUMENT_TYPE.CONTINUATION_REQUEST)
 
   let statusLine
   if (workflowBucket === 'done') {
@@ -71,6 +73,9 @@ async function enrichPatient(patient) {
     pendingDocId: pendingDoc?.id ?? null,
     statusLine,
     hasInitialAssessment,
+    hasSessionSummary,
+    hasSeriesSummary,
+    hasContinuationRequest,
   }
 }
 
@@ -100,7 +105,7 @@ const BASKETS = [
 
 export default function PatientsScreen() {
   const { clinician } = useAuth()
-  const { openPatientWorkspace, openDocumentByPatient } = useAppView()
+  const { openPatientWorkspace, openDocumentByPatient, openCreateDocumentForPatient } = useAppView()
   const listRef = useRef(null)
 
   const [patients, setPatients] = useState([])
@@ -448,6 +453,7 @@ export default function PatientsScreen() {
                   patient={patient}
                   onSelect={() => openPatientWorkspace(patient.id)}
                   onDelete={() => { setDeleteError(null); setDeleteCandidate(patient) }}
+                  onOpenDocument={(docType) => openCreateDocumentForPatient(patient.id, docType)}
                 />
               ))}
             </div>
@@ -477,6 +483,7 @@ export default function PatientsScreen() {
                       patient={patient}
                       onSelect={() => openPatientWorkspace(patient.id)}
                       onDelete={() => { setDeleteError(null); setDeleteCandidate(patient) }}
+                      onOpenDocument={(docType) => openCreateDocumentForPatient(patient.id, docType)}
                     />
                   ))}
                 </div>

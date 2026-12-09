@@ -88,6 +88,17 @@ export function AppViewProvider({ children }) {
     setActiveViewInternal(VIEWS.CREATE_SESSION_SUMMARY)
   }
 
+  // ניווט ישיר ליצירת מסמך עם patient ID — לשימוש מכרטיסי המטופלים ברשימה
+  function openCreateDocumentForPatient(patientId, documentType) {
+    setSelectedPatientId(patientId)
+    if (documentType === 'session_summary') {
+      setActiveViewInternal(VIEWS.CREATE_SESSION_SUMMARY)
+    } else {
+      setSelectedDocumentType(documentType)
+      setActiveViewInternal(VIEWS.CREATE_CLINICAL_DOCUMENT)
+    }
+  }
+
   // חזרה למסך העבודה של אותו מטופל (בלי לאבד את ה-ID).
   // נקראת גם אחרי שמירה מוצלחת של טיוטה וגם מלחיצה על "חזרה".
   function backToPatientWorkspace() {
@@ -129,6 +140,7 @@ export function AppViewProvider({ children }) {
         openCreateSessionSummary,
         selectedDocumentType,
         openCreateClinicalDocument,
+        openCreateDocumentForPatient,
         backToPatientWorkspace,
         selectedDocumentId,
         openDocumentEdit,
