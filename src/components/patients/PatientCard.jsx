@@ -89,7 +89,10 @@ export default function PatientCard({ patient, onSelect, onDelete, onOpenDocumen
     displayCode, ageRange, treatmentArea,
     lastSessionDate, documentsCount,
     hasInitialAssessment, hasSessionSummary, hasSeriesSummary, hasContinuationRequest,
+    workflowBucket,
   } = patient
+
+  const needsAttention = workflowBucket !== 'done'
 
   const docStatus = {
     [DOCUMENT_TYPE.INITIAL_ASSESSMENT]:   hasInitialAssessment  ?? false,
@@ -103,7 +106,7 @@ export default function PatientCard({ patient, onSelect, onDelete, onOpenDocumen
   const nextMissing = REQUIRED_DOCS.find((d) => !docStatus[d.type])
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white transition-shadow hover:shadow-sm">
+    <div className={`rounded-xl border bg-white transition-shadow hover:shadow-sm ${needsAttention ? 'border-purple-200' : 'border-slate-200'}`}>
 
       {/* ── Main row ─── */}
       <div className="flex items-center gap-3 px-4 py-3">
@@ -113,10 +116,10 @@ export default function PatientCard({ patient, onSelect, onDelete, onOpenDocumen
           <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-100 text-sm font-extrabold text-brand-700">
             {displayCode}
           </span>
-          {!hasInitialAssessment && (
+          {needsAttention && (
             <span
-              className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-red-500"
-              title="חסר אבחון ראשוני"
+              className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-purple-500"
+              title="נדרשת תשומת לב"
             />
           )}
         </div>
@@ -133,7 +136,7 @@ export default function PatientCard({ patient, onSelect, onDelete, onOpenDocumen
             {[ageRange, treatmentArea].filter(Boolean).join(' · ')}
           </p>
           {nextMissing
-            ? <p className="text-[11px] font-medium text-orange-500">הבא: {nextMissing.label}</p>
+            ? <p className="text-[11px] font-medium text-purple-600">נדרש: {nextMissing.label}</p>
             : <p className="text-[11px] font-medium text-green-600">הכל הושלם ✓</p>}
         </button>
 

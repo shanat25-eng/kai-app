@@ -16,7 +16,7 @@ import {
   Square,
   Loader2,
 } from 'lucide-react'
-import { rephraseSection } from '../api/documentGeneration'
+import { rephraseSection, angelHelp } from '../api/documentGeneration'
 import { apiUpload } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 import { useAppView } from '../context/AppViewContext'
@@ -71,6 +71,9 @@ export default function DocumentEditScreen() {
   // נשמר כ-aiText של הסעיף, כדי שיסומן בסגול והעריכות שלה אחריו בצהוב.
   const [draftAiText, setDraftAiText] = useState(null)
   const [rephrase, setRephrase] = useState(EMPTY_REPHRASE)
+
+  // "תקועה? שאלי את מלאכית" — עזרה ברמת מסמך
+  const [angelHelpPanel, setAngelHelpPanel] = useState({ open: false, step: 'choose', helpType: null, sectionKey: null, loading: false, result: null, error: null })
 
   // הקלטה ותמלול ישירות לתוך סעיף בעריכה
   const [isRecording, setIsRecording] = useState(false)
@@ -389,6 +392,27 @@ export default function DocumentEditScreen() {
   }
 
 
+  // ---- "תקועה? שאלי את מלאכית" ----
+  async function runAngelHelp(helpType, sectionKey) {
+    const section = currentDocument.sections.find((s) => s.key === sectionKey)
+    const sectionText = (editingKey === sectionKey ? draftText : section?.text) ?? ''
+    if (!sectionText.trim()) {
+      setAngelHelpPanel((p) => ({ ...p, error: 'הסעיף ריק — הוסיפי תוכן קודם.' }))
+      return
+    }
+    const allSectionsText = currentDocument.sections
+      .filter((s) => s.key !== sectionKey && s.text?.trim())
+      .map((s) => `${s.label}: ${s.text}`)
+      .join('\n')
+    setAngelHelpPanel((p) => ({ ...p, loading: true, error: null, result: null }))
+    try {
+      const data = await angelHelp({ helpType, sectionText, sectionLabel: section?.label, allSectionsText })
+      setAngelHelpPanel((p) => ({ ...p, loading: false, result: data }))
+    } catch (err) {
+      setAngelHelpPanel((p) => ({ ...p, loading: false, error: err.message ?? 'שגיאה. נסי שוב.' }))
+    }
+  }
+
   // ---- רינדור ----
 
   if (step === 'loading') {
@@ -503,6 +527,139 @@ export default function DocumentEditScreen() {
           />
         ))}
       </div>
+
+      {/* תקועה? שאלי את מלאכית */}
+      {!locked && (
+        <div className="rounded-xl border border-brand-100 bg-brand-50 px-4 py-3">
+          {!angelHelpPanel.open ? (
+            <button
+              type="button"
+              onClick={() => setAngelHelpPanel({ open: true, step: 'choose', helpType: null, sectionKey: null, loading: false, result: null, error: null })}
+              className="flex items-center gap-2 text-sm font-medium text-brand-700 hover:text-brand-900"
+            >
+              <Sparkles className="h-4 w-4" aria-hidden="true" />
+              תקועה? שאלי את מלאכית לעזרה
+            </button>
+          ) : (
+            <div className="space-y-3" dir="rtl">
+              <div className="flex items-center justify-between gap-2">
+                <span className="flex items-center gap-1.5 text-sm font-bold text-brand-800">
+                  <Sparkles className="h-4 w-4" aria-hidden="true" />
+                  מלאכית עוזרת
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAngelHelpPanel({ open: false, step: 'choose', helpType: null, sectionKey: null, loading: false, result: null, error: null })}
+                  className="rounded p-1 text-slate-400 hover:text-slate-700"
+                  aria-label="סגור"
+                >
+                  ✕
+                </button>
+              </div>
+
+              {/* Step 1: choose help type */}
+              {angelHelpPanel.step === 'choose' && (
+                <div className="space-y-2">
+                  <p className="text-xs text-slate-600">מה אני יכולה לעזור? בחרי סעיף ואז סוג עזרה.</p>
+                  <div className="space-y-1">
+                    <label className="text-xs font-semibold text-slate-700">בחרי סעיף:</label>
+                    <select
+                      className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 focus:border-brand-400 focus:outline-none"
+                      value={angelHelpPanel.sectionKey ?? ''}
+                      onChange={(e) => setAngelHelpPanel((p) => ({ ...p, sectionKey: e.target.value }))}
+                    >
+                      <option value="">— בחרי —</option>
+                      {currentDocument.sections.map((s) => (
+                        <option key={s.key} value={s.key}>{s.label}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    {[
+                      { type: 'rephrase',   label: 'ניסוח אחר (2 אפשרויות)', desc: 'אקבל 2 ניסוחים חלופיים' },
+                      { type: 'missing',    label: 'מה חסר?',                desc: 'מה כדאי להוסיף לסעיף' },
+                      { type: 'diagnosis',  label: 'כיוונים אבחנתיים',       desc: 'כיוונים לחשיבה — לא אבחנה מוגמרת' },
+                    ].map(({ type, label, desc }) => (
+                      <button
+                        key={type}
+                        type="button"
+                        disabled={!angelHelpPanel.sectionKey}
+                        onClick={() => {
+                          setAngelHelpPanel((p) => ({ ...p, helpType: type, step: 'result' }))
+                          runAngelHelp(type, angelHelpPanel.sectionKey)
+                        }}
+                        className="flex flex-col rounded-xl border border-brand-200 bg-white px-3 py-2 text-right transition-colors hover:bg-brand-50 disabled:opacity-40 disabled:cursor-not-allowed"
+                      >
+                        <span className="text-sm font-semibold text-brand-800">{label}</span>
+                        <span className="text-xs text-slate-500">{desc}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Step 2: result */}
+              {angelHelpPanel.step === 'result' && (
+                <div className="space-y-2">
+                  {angelHelpPanel.loading && (
+                    <div className="flex items-center gap-2 text-sm text-brand-700">
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                      מלאכית חושבת…
+                    </div>
+                  )}
+                  {angelHelpPanel.error && (
+                    <p className="text-sm text-red-600">{angelHelpPanel.error}</p>
+                  )}
+                  {angelHelpPanel.result && !angelHelpPanel.loading && (
+                    <div className="space-y-2">
+                      {/* rephrase */}
+                      {angelHelpPanel.result.suggestions?.map((s, i) => (
+                        <div key={i} className="rounded-lg border border-brand-200 bg-white px-3 py-2 space-y-1.5">
+                          <p className="text-sm text-slate-800 leading-relaxed whitespace-pre-wrap">{s}</p>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (editingKey === angelHelpPanel.sectionKey) {
+                                setDraftText(s); setDraftAiText(s)
+                              }
+                              setAngelHelpPanel((p) => ({ ...p, open: false }))
+                            }}
+                            className="text-xs font-medium text-brand-700 hover:underline"
+                          >
+                            השתמשי בניסוח זה →
+                          </button>
+                        </div>
+                      ))}
+                      {/* missing */}
+                      {angelHelpPanel.result.missing?.map((m, i) => (
+                        <div key={i} className="flex items-start gap-2 rounded-lg border border-amber-100 bg-amber-50 px-3 py-2">
+                          <span className="mt-0.5 text-amber-500">•</span>
+                          <p className="text-sm text-slate-800">{m}</p>
+                        </div>
+                      ))}
+                      {/* diagnosis */}
+                      {angelHelpPanel.result.directions?.map((d, i) => (
+                        <div key={i} className="flex items-start gap-2 rounded-lg border border-brand-100 bg-white px-3 py-2">
+                          <span className="mt-0.5 text-brand-500">→</span>
+                          <p className="text-sm text-slate-800">{d}</p>
+                        </div>
+                      ))}
+                      <p className="text-[11px] text-slate-400">מלאכית מציעה — את מחליטה. לעולם לא אבחנה מוגמרת.</p>
+                    </div>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setAngelHelpPanel((p) => ({ ...p, step: 'choose', result: null, error: null }))}
+                    className="text-xs font-medium text-brand-700 hover:underline"
+                  >
+                    ← חזרי לבחירה
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
 
       {!locked && (
         <div className="space-y-3 rounded-xl border border-slate-200 bg-white px-4 py-4">

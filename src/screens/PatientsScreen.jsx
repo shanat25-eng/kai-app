@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { UserRoundPlus, SearchX, TriangleAlert, Clock, PenLine, CheckCircle2, ChevronDown, ChevronUp, ListChecks, X } from 'lucide-react'
+import { UserRoundPlus, SearchX, TriangleAlert, Clock, PenLine, CheckCircle2, ChevronDown, ChevronUp, ListChecks, X, Sparkles, HelpCircle } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useAppView } from '../context/AppViewContext'
 import { listPatients, createPatient, deletePatient } from '../api/patients'
@@ -11,6 +11,7 @@ import PatientCard from '../components/patients/PatientCard'
 import PatientsFilterBar from '../components/patients/PatientsFilterBar'
 import PatientsEmptyState from '../components/patients/PatientsEmptyState'
 import PatientFormModal from '../components/patients/PatientFormModal'
+import OnboardingTour, { shouldShowOnboarding } from '../components/onboarding/OnboardingTour'
 
 async function enrichPatient(patient) {
   const [sessions, documents] = await Promise.all([
@@ -126,6 +127,8 @@ export default function PatientsScreen() {
   const [isDeleting, setIsDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState(null)
 
+  const [showOnboarding, setShowOnboarding] = useState(shouldShowOnboarding)
+
   async function loadPatients() {
     setIsLoading(true)
     setLoadError(null)
@@ -194,6 +197,27 @@ export default function PatientsScreen() {
       .filter(Boolean)
   }, [patients])
 
+  const autoTasks = useMemo(() => {
+    const tasks = []
+    for (const p of patients) {
+      if (p.workflowBucket === 'review') {
+        tasks.push({ id: `review-${p.id}`, priority: 'urgent', label: 'דחוף', patient: p, bucket: 'review',
+          text: `${p.displayCode} — יש מסמך ממתין לאישורך` })
+      } else if (p.workflowBucket === 'draft') {
+        tasks.push({ id: `draft-${p.id}`, priority: 'important', label: 'חשוב', patient: p, bucket: 'draft',
+          text: `${p.displayCode} — ${p.statusLine ?? 'חסר מידע במסמך'}` })
+      } else if (p.workflowBucket === 'none') {
+        tasks.push({ id: `none-${p.id}`, priority: 'routine', label: 'שגרתי', patient: p, bucket: 'none',
+          text: `${p.displayCode} — טרם נוצר אבחון ראשוני` })
+      }
+    }
+    tasks.sort((a, b) => {
+      const rank = { urgent: 0, important: 1, routine: 2 }
+      return rank[a.priority] - rank[b.priority]
+    })
+    return tasks
+  }, [patients])
+
   function navigateToPatient(patient, basketKey) {
     if ((basketKey === 'draft' || basketKey === 'review') && patient.pendingDocId) {
       openDocumentByPatient(patient.id, patient.pendingDocId)
@@ -244,7 +268,6 @@ export default function PatientsScreen() {
     basketGroups.review.length === 0
   const hasActiveFilters = Boolean(searchValue.trim() || treatmentAreaFilter)
   const hasNoFilterResults = !isLoading && !loadError && filteredPatients.length === 0
-  const totalTaskCount = basketGroups.none.length + basketGroups.draft.length + basketGroups.review.length
 
   return (
     <div className="space-y-5">
@@ -252,18 +275,28 @@ export default function PatientsScreen() {
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-lg font-bold text-slate-900">מטופלים</h1>
         <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowOnboarding(true)}
+            title="הסבר מהיר על האפליקציה"
+            className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-sm font-medium text-slate-500 transition-colors hover:bg-slate-50"
+          >
+            <HelpCircle className="h-4 w-4" aria-hidden="true" />
+            הסבר מהיר
+          </button>
           {!isLoading && patients.length > 0 && (
             <button
               type="button"
               onClick={() => setShowTaskDrawer(true)}
+              title="משימות ממתינות — לפי עדיפות"
               className={`flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition-colors ${
-                totalTaskCount > 0
-                  ? 'border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100'
+                autoTasks.length > 0
+                  ? 'border-purple-200 bg-purple-50 text-purple-700 hover:bg-purple-100'
                   : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'
               }`}
             >
               <ListChecks className="h-4 w-4" aria-hidden="true" />
-              משימות{totalTaskCount > 0 ? ` (${totalTaskCount})` : ''}
+              משימות{autoTasks.length > 0 ? ` (${autoTasks.length})` : ''}
             </button>
           )}
           <button
@@ -428,6 +461,10 @@ export default function PatientsScreen() {
         <PatientFormModal onClose={() => setIsModalOpen(false)} onSubmit={handleCreatePatient} />
       )}
 
+      {showOnboarding && (
+        <OnboardingTour onClose={() => setShowOnboarding(false)} />
+      )}
+
       {/* ── Task drawer ── */}
       {showTaskDrawer && (
         <div className="fixed inset-0 z-50 flex justify-start" dir="rtl">
@@ -452,12 +489,46 @@ export default function PatientsScreen() {
             </div>
 
             {/* drawer body */}
-            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
+            <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
               {allBasketsDone && (
                 <div className="rounded-xl border border-success-200 bg-success-50 px-5 py-6 text-center">
                   <CheckCircle2 className="mx-auto h-8 w-8 text-success-600" aria-hidden="true" />
                   <p className="mt-2 text-sm font-bold text-success-700">כל הדוחות מאושרים</p>
                   <p className="mt-0.5 text-xs text-slate-500">אין פריטים ממתינים כרגע.</p>
+                </div>
+              )}
+
+              {/* מלאכית מציעה — auto tasks */}
+              {autoTasks.length > 0 && (
+                <div className="space-y-2">
+                  <p className="flex items-center gap-1.5 text-sm font-bold text-slate-700">
+                    <Sparkles className="h-4 w-4 text-brand-500" aria-hidden="true" />
+                    מלאכית מציעה
+                  </p>
+                  {autoTasks.map((task) => {
+                    const priorityStyle = {
+                      urgent:    'bg-red-50 border-red-200 text-red-700',
+                      important: 'bg-purple-50 border-purple-200 text-purple-700',
+                      routine:   'bg-slate-50 border-slate-200 text-slate-600',
+                    }[task.priority]
+                    return (
+                      <div key={task.id} className="rounded-xl border border-slate-200 bg-white p-3 space-y-2">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className={`rounded-full border px-2 py-0.5 text-xs font-semibold ${priorityStyle}`}>
+                            {task.label}
+                          </span>
+                        </div>
+                        <p className="text-sm text-slate-800 leading-snug">{task.text}</p>
+                        <button
+                          type="button"
+                          onClick={() => { navigateToPatient(task.patient, task.bucket); setShowTaskDrawer(false) }}
+                          className="w-full rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-brand-700"
+                        >
+                          לחצי לביצוע →
+                        </button>
+                      </div>
+                    )
+                  })}
                 </div>
               )}
 

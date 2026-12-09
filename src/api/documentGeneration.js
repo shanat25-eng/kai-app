@@ -199,3 +199,15 @@ export async function generateClinicalDocument({ documentType, sourceText, patie
     validation: validation ?? null,
   }
 }
+
+/**
+ * "תקועה? שאלי את מלאכית" — עזרה לקלינאית עם סעיף מסמך.
+ * helpType: 'rephrase' | 'missing' | 'diagnosis'
+ * מחזיר: { suggestions } | { missing } | { directions }
+ */
+export async function angelHelp({ helpType, sectionText, sectionLabel, allSectionsText }) {
+  return apiRequest('/angel-help', {
+    method: 'POST',
+    body: JSON.stringify({ helpType, sectionText, sectionLabel, allSectionsText }),
+  })
+}
