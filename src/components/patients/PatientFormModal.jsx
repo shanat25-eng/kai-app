@@ -4,6 +4,7 @@ import {
   AGE_RANGE_OPTIONS,
   TREATMENT_AREA_OPTIONS,
   OTHER_TREATMENT_AREA,
+  HEALTH_FUND_OPTIONS,
   formatTreatmentAreas,
 } from '../../constants/patientOptions'
 import { ISRAELI_CITIES } from '../../constants/israeliCities'
@@ -228,9 +229,21 @@ export default function PatientFormModal({ onClose, onSubmit }) {
             )}
           </div>
 
-          {/* קופת חולים */}
-          <LocalField label="קופת חולים" value={localForm.healthFund}
-            onChange={(v) => updateLocal('healthFund', v)} placeholder="מכבי / כללית / מאוחדת / לאומית" />
+          {/* קופת חולים — datalist */}
+          <div>
+            <label className="mb-1 block text-xs font-medium text-slate-600">קופת חולים</label>
+            <input
+              type="text"
+              list="pf-hf-list"
+              value={localForm.healthFund}
+              onChange={(e) => updateLocal('healthFund', e.target.value)}
+              placeholder="מכבי / כללית / מאוחדת / לאומית"
+              className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
+            />
+            <datalist id="pf-hf-list">
+              {HEALTH_FUND_OPTIONS.map((o) => <option key={o} value={o} />)}
+            </datalist>
+          </div>
 
           {/* עיר — searchable datalist */}
           <div>

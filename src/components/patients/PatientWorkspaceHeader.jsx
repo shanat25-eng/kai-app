@@ -8,6 +8,7 @@ import {
   AGE_RANGE_OPTIONS,
   TREATMENT_AREA_OPTIONS,
   OTHER_TREATMENT_AREA,
+  HEALTH_FUND_OPTIONS,
   parseTreatmentAreas,
   formatTreatmentAreas,
 } from '../../constants/patientOptions'
@@ -660,11 +661,20 @@ ${htmlTag}
           )}
         </div>
 
-        {/* קופת חולים */}
+        {/* קופת חולים — datalist */}
         <div>
           <label className={labelCls}>קופת חולים</label>
-          <input type="text" value={details.healthFund} onChange={(e) => update('healthFund', e.target.value)}
-            placeholder="מכבי / כללית / מאוחדת / לאומית" className={inputCls} />
+          <input
+            type="text"
+            list="pw-hf-list"
+            value={details.healthFund}
+            onChange={(e) => update('healthFund', e.target.value)}
+            placeholder="מכבי / כללית / מאוחדת / לאומית"
+            className={inputCls}
+          />
+          <datalist id="pw-hf-list">
+            {HEALTH_FUND_OPTIONS.map((o) => <option key={o} value={o} />)}
+          </datalist>
         </div>
 
         {/* עיר — searchable datalist */}
@@ -683,11 +693,16 @@ ${htmlTag}
           </datalist>
         </div>
 
-        {/* רחוב */}
+        {/* רחוב — הקלדה חופשית */}
         <div>
           <label className={labelCls}>רחוב</label>
-          <input type="text" value={details.street} onChange={(e) => updateAddress('street', e.target.value)}
-            placeholder="שם הרחוב" className={inputCls} />
+          <input
+            type="text"
+            value={details.street}
+            onChange={(e) => updateAddress('street', e.target.value)}
+            placeholder="שם הרחוב"
+            className={inputCls}
+          />
         </div>
 
         {/* מספר בית */}
