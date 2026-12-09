@@ -88,18 +88,23 @@ const DOC_META = {
 
 export default function CreateClinicalDocumentScreen() {
   const { clinician } = useAuth()
-  const { selectedPatientId, selectedDocumentType, backToPatientWorkspace, openDocumentEdit } = useAppView()
+  const {
+    selectedPatientId, selectedDocumentType, backToPatientWorkspace, openDocumentEdit,
+    continuationAutoGenerate,
+  } = useAppView()
 
   const docType = selectedDocumentType || DOCUMENT_TYPE.INITIAL_ASSESSMENT
   const meta = DOC_META[docType] ?? DOC_META[DOCUMENT_TYPE.INITIAL_ASSESSMENT]
+  const isAutoMode = continuationAutoGenerate && docType === DOCUMENT_TYPE.CONTINUATION_REQUEST
 
   const [patient, setPatient] = useState(null)
   const [priorDocs, setPriorDocs] = useState([])
   const [selectedDocIds, setSelectedDocIds] = useState([])
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
+  const [autoMissingData, setAutoMissingData] = useState(false) // no docs to auto-generate from
 
-  const [step, setStep] = useState('input') // 'input' | 'draft'
+  const [step, setStep] = useState('input') // 'input' | 'generating' | 'draft'
   const [notesText, setNotesText] = useState('')
   const [checkedPoints, setCheckedPoints] = useState({})
   const [formError, setFormError] = useState(null)
@@ -132,15 +137,61 @@ export default function CreateClinicalDocumentScreen() {
       }
       setIsLoading(true)
       setLoadError(null)
+      setAutoMissingData(false)
       try {
+        // Auto-mode always needs docs regardless of meta.usesPriorDocs
         const [p, docs] = await Promise.all([
           getPatient(selectedPatientId),
-          meta.usesPriorDocs ? listDocumentsByPatient(selectedPatientId) : Promise.resolve([]),
+          (meta.usesPriorDocs || isAutoMode)
+            ? listDocumentsByPatient(selectedPatientId)
+            : Promise.resolve([]),
         ])
         if (cancelled) return
         setPatient(p)
         setPriorDocs(docs)
         setSelectedDocIds(docs.map((d) => d.id))
+
+        // Auto-mode: immediately generate from existing docs
+        if (isAutoMode && !cancelled) {
+          const assessments = docs.filter((d) => d.documentType === DOCUMENT_TYPE.INITIAL_ASSESSMENT)
+          const sessions = docs.filter((d) => d.documentType === DOCUMENT_TYPE.SESSION_SUMMARY)
+          if (assessments.length === 0 && sessions.length === 0) {
+            setAutoMissingData(true)
+            setIsLoading(false)
+            return
+          }
+          setIsLoading(false)
+          setStep('generating')
+          setIsGenerating(true)
+          try {
+            const sourceParts = []
+            for (const d of assessments) {
+              sourceParts.push(`--- אבחון ראשוני (${formatDate(d.createdAt)}) ---\n${d.finalText || d.generatedText || ''}`)
+            }
+            for (const d of sessions) {
+              sourceParts.push(`--- סיכום מפגש (${formatDate(d.createdAt)}) ---\n${d.finalText || d.generatedText || ''}`)
+            }
+            sourceParts.push('--- הנחיה לבקשה ---\nמספר המפגשים המבוקש: 12 מפגשים. יש לכלול 3 מטרות מדידות מפורטות לתקופת הטיפול הבאה, נימוק קליני להמשך ופירוט הפערים שנותרו.')
+            const result = await generateClinicalDocument({
+              documentType: DOCUMENT_TYPE.CONTINUATION_REQUEST,
+              sourceText: sourceParts.join('\n\n'),
+              patientContext: p ? { ageRange: p.ageRange, treatmentArea: p.treatmentArea } : undefined,
+            })
+            if (!cancelled) {
+              setDraft(result)
+              setStep('draft')
+            }
+          } catch (err) {
+            if (!cancelled) {
+              console.error('kai: auto continuation request failed:', err)
+              setFormError(`שגיאה ביצירת הטיוטה האוטומטית: ${err.message}`)
+              setStep('input')
+            }
+          } finally {
+            if (!cancelled) setIsGenerating(false)
+          }
+          return
+        }
       } catch (err) {
         if (cancelled) return
         console.error('kai: failed to load clinical doc context', err)
@@ -150,10 +201,8 @@ export default function CreateClinicalDocumentScreen() {
       }
     }
     load()
-    return () => {
-      cancelled = true
-    }
-  }, [selectedPatientId, docType])
+    return () => { cancelled = true }
+  }, [selectedPatientId, docType, isAutoMode])
 
   function togglePriorDoc(id) {
     setSelectedDocIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]))
@@ -399,7 +448,37 @@ export default function CreateClinicalDocumentScreen() {
         </div>
       ) : null}
 
-      {step === 'input' && (
+      {/* ── Auto-generate: missing data ── */}
+      {isAutoMode && autoMissingData && (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-5 text-center space-y-3">
+          <p className="text-sm font-semibold text-amber-800">
+            אין מספיק נתונים ליצירה אוטומטית
+          </p>
+          <p className="text-xs text-amber-700">
+            כדי שה-Agent יוכל לכתוב בקשת המשך, יש צורך לפחות באבחון ראשוני אחד או סיכום מפגש אחד.
+          </p>
+          <button
+            type="button"
+            onClick={() => setAutoMissingData(false)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-300 bg-white px-4 py-2 text-sm font-medium text-amber-800 hover:bg-amber-50"
+          >
+            המשך ביצירה ידנית
+          </button>
+        </div>
+      )}
+
+      {/* ── Auto-generate: spinner while generating ── */}
+      {step === 'generating' && (
+        <div className="flex flex-col items-center gap-4 rounded-xl border border-brand-200 bg-brand-50 px-6 py-10">
+          <Loader2 className="h-9 w-9 animate-spin text-brand-500" aria-hidden="true" />
+          <div className="text-center space-y-1">
+            <p className="text-base font-semibold text-brand-800">Agent מנתח את התיק הרפואי…</p>
+            <p className="text-xs text-brand-600">קורא אבחון, סיכומי מפגשים, ומכין טיוטת בקשה ל-12 מפגשים</p>
+          </div>
+        </div>
+      )}
+
+      {step === 'input' && !autoMissingData && (
         <section className="space-y-4">
           <div>
             <h1 className="text-lg font-bold text-slate-900">{meta.title}</h1>
@@ -642,11 +721,11 @@ export default function CreateClinicalDocumentScreen() {
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => setStep('input')}
+                onClick={() => { setStep('input'); setAutoMissingData(false) }}
                 className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
-                חזרה לעריכת קלט
+                {isAutoMode ? 'ערוך ידנית' : 'חזרה לעריכת קלט'}
               </button>
             </div>
           </div>

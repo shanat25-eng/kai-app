@@ -35,13 +35,11 @@ const AppViewContext = createContext(null)
 
 export function AppViewProvider({ children }) {
   const [activeView, setActiveViewInternal] = useState(VIEWS.PATIENTS)
-  // ה-ID הפנימי של המטופל הנבחר לצורך מסך העבודה. לעולם לא מוצג
-  // כזהות "נראית" של המטופל — displayCode הוא הזהות היחידה שמוצגת.
   const [selectedPatientId, setSelectedPatientId] = useState(null)
-  // ה-ID של המסמך שנפתח לעריכה ב-DocumentEditScreen. כמו selectedPatientId —
-  // רק מזהה פנימי, לא שדה שמוצג. מתאפס בכל יציאה מ"עולם המטופל".
   const [selectedDocumentId, setSelectedDocumentId] = useState(null)
   const [selectedDocumentType, setSelectedDocumentType] = useState(null)
+  // כשאמת — CreateClinicalDocumentScreen מריץ auto-generate ללא שלב קלט ידני
+  const [continuationAutoGenerate, setContinuationAutoGenerate] = useState(false)
 
   // עוטף את setActiveView הפנימי כדי לוודא ש-selectedPatientId מתאפס
   // כשמנווטים למסך עליון (מטופלים/מסמכים/הגדרות) — כדי לא להשאיר state
@@ -76,7 +74,16 @@ export function AppViewProvider({ children }) {
       setActiveViewInternal(VIEWS.PATIENTS)
       return
     }
+    setContinuationAutoGenerate(false)
     setSelectedDocumentType(documentType)
+    setActiveViewInternal(VIEWS.CREATE_CLINICAL_DOCUMENT)
+  }
+
+  // ניווט לבקשת המשך עם Auto-generate (Agent יקרא מסמכים ויצור טיוטה אוטומטית)
+  function openAutoGenerateContinuationRequest(patientId) {
+    setSelectedPatientId(patientId ?? selectedPatientId)
+    setSelectedDocumentType('continuation_request')
+    setContinuationAutoGenerate(true)
     setActiveViewInternal(VIEWS.CREATE_CLINICAL_DOCUMENT)
   }
 
@@ -99,10 +106,9 @@ export function AppViewProvider({ children }) {
     }
   }
 
-  // חזרה למסך העבודה של אותו מטופל (בלי לאבד את ה-ID).
-  // נקראת גם אחרי שמירה מוצלחת של טיוטה וגם מלחיצה על "חזרה".
   function backToPatientWorkspace() {
     setSelectedDocumentId(null)
+    setContinuationAutoGenerate(false)
     if (!selectedPatientId) {
       setActiveViewInternal(VIEWS.PATIENTS)
       return
@@ -141,10 +147,12 @@ export function AppViewProvider({ children }) {
         selectedDocumentType,
         openCreateClinicalDocument,
         openCreateDocumentForPatient,
+        openAutoGenerateContinuationRequest,
         backToPatientWorkspace,
         selectedDocumentId,
         openDocumentEdit,
         openDocumentByPatient,
+        continuationAutoGenerate,
       }}
     >
       {children}

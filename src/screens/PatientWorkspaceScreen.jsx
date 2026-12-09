@@ -12,6 +12,7 @@ import {
   FileText,
   ChevronDown,
   ChevronUp,
+  Sparkles,
 } from 'lucide-react'
 import { useAppView } from '../context/AppViewContext'
 import { useAuth } from '../context/AuthContext'
@@ -29,7 +30,7 @@ import RecordingConsentModal from '../components/patients/RecordingConsentModal'
 import StatusBadge from '../components/common/StatusBadge'
 
 export default function PatientWorkspaceScreen() {
-  const { selectedPatientId, closePatientWorkspace, openCreateSessionSummary, openCreateClinicalDocument, openDocumentEdit } = useAppView()
+  const { selectedPatientId, closePatientWorkspace, openCreateSessionSummary, openCreateClinicalDocument, openAutoGenerateContinuationRequest, openDocumentEdit } = useAppView()
   const { clinician } = useAuth()
 
   const [patient, setPatient] = useState(null)
@@ -273,13 +274,22 @@ export default function PatientWorkspaceScreen() {
                 <TrendingUp className="h-4 w-4" aria-hidden="true" />
                 סיכום סדרת טיפולים
               </button>
+              {/* Auto-Agent: reads existing docs and generates draft automatically */}
+              <button
+                type="button"
+                onClick={() => openAutoGenerateContinuationRequest(selectedPatientId)}
+                className="flex items-center gap-1.5 rounded-lg border border-brand-500 bg-brand-600 px-3 py-2 text-sm font-medium text-white shadow-sm transition-colors hover:bg-brand-700"
+              >
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+                ✨ בקשה להמשך (12 מפגשים)
+              </button>
               <button
                 type="button"
                 onClick={() => openCreateClinicalDocument(DOCUMENT_TYPE.CONTINUATION_REQUEST)}
-                className="flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-sm font-medium text-brand-700 transition-colors hover:bg-brand-100"
+                className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50"
               >
                 <FileClock className="h-4 w-4" aria-hidden="true" />
-                בקשה להמשך טיפול
+                בקשה ידנית
               </button>
             </div>
           </StepSection>
