@@ -33,6 +33,14 @@ function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinic
 
   const hearingStr = [d.hearingTestDate, d.hearingTestResult].filter(Boolean).join(' ') || null
   const ageStr = calcAgeForExport(d.birthDate)
+  const parentStr = (() => {
+    const m = d.motherName?.trim()
+    const f = d.fatherName?.trim()
+    if (m && f) return `אם: ${m} | אב: ${f}`
+    if (m) return `אם: ${m}`
+    if (f) return `אב: ${f}`
+    return d.parentNames?.trim() || null
+  })()
 
   function infoLine(label, value) {
     if (!value) return ''
@@ -47,7 +55,7 @@ function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinic
     infoLine('קופת חולים', d.healthFund),
     infoLine('קבוצת גיל', patient?.ageRange),
     infoLine('תחום טיפול', patient?.treatmentArea),
-    infoLine('שמות הורים', d.parentNames),
+    infoLine('שמות הורים', parentStr),
     infoLine('גורם מפנה', d.referralSource),
     infoLine('כתובת', d.address),
     infoLine('סוג מסגרת', d.frameworkType),

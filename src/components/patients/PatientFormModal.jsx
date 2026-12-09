@@ -58,7 +58,8 @@ const INITIAL_FORM = {
 const EMPTY_LOCAL = {
   name: '', idNumber: '', birthDate: '',
   city: '', street: '', houseNumber: '', address: '',
-  healthFund: '', parentNames: '', referralSource: '',
+  healthFund: '', motherName: '', fatherName: '', parentNames: '',
+  referralSource: '',
 }
 
 export default function PatientFormModal({ onClose, onSubmit }) {
@@ -273,10 +274,10 @@ export default function PatientFormModal({ onClose, onSubmit }) {
           <LocalField label="גורם מפנה" value={localForm.referralSource}
             onChange={(v) => updateLocal('referralSource', v)} placeholder="שם ד״ר / מוסד / הורים" />
 
-          <div className="sm:col-span-2">
-            <LocalField label="שמות הורים" value={localForm.parentNames}
-              onChange={(v) => updateLocal('parentNames', v)} placeholder="שמות ההורים" />
-          </div>
+          <LocalField label="שם האם" value={localForm.motherName}
+            onChange={(v) => updateLocal('motherName', v)} placeholder="שם האם" />
+          <LocalField label="שם האב" value={localForm.fatherName}
+            onChange={(v) => updateLocal('fatherName', v)} placeholder="שם האב" />
         </div>
 
         <div className="flex justify-end gap-2 border-t border-slate-100 px-5 py-4">

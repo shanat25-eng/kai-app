@@ -87,6 +87,8 @@ function _empty() {
     houseNumber: '',
     address: '',
     healthFund: '',
+    motherName: '',
+    fatherName: '',
     parentNames: '',
     referralSource: '',
     hearingTestDate: '',

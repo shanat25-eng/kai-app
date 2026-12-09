@@ -380,8 +380,8 @@ export default function PatientWorkspaceHeader({ patient, onPatientUpdate }) {
 const _emptyDetails = {
   name: '', idNumber: '', birthDate: '',
   city: '', street: '', houseNumber: '', address: '',
-  healthFund: '', parentNames: '', referralSource: '',
-  hearingTestDate: '', hearingTestResult: '',
+  healthFund: '', motherName: '', fatherName: '', parentNames: '',
+  referralSource: '', hearingTestDate: '', hearingTestResult: '',
   additionalDiagnoses: '', frameworkType: '', frameworkRecommendations: '',
 }
 
@@ -712,10 +712,15 @@ ${htmlTag}
             placeholder="מס׳" className={inputCls} />
         </div>
 
-        <div className="sm:col-span-2">
-          <label className={labelCls}>שמות הורים</label>
-          <input type="text" value={details.parentNames} onChange={(e) => update('parentNames', e.target.value)}
-            placeholder="שמות ההורים" className={inputCls} />
+        <div>
+          <label className={labelCls}>שם האם</label>
+          <input type="text" value={details.motherName} onChange={(e) => update('motherName', e.target.value)}
+            placeholder="שם האם" className={inputCls} />
+        </div>
+        <div>
+          <label className={labelCls}>שם האב</label>
+          <input type="text" value={details.fatherName} onChange={(e) => update('fatherName', e.target.value)}
+            placeholder="שם האב" className={inputCls} />
         </div>
         <div className="sm:col-span-2">
           <label className={labelCls}>גורם שהמליץ</label>
