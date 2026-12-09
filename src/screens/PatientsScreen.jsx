@@ -199,6 +199,7 @@ export default function PatientsScreen() {
       .filter(Boolean)
   }, [patients])
 
+  // מלאכית לא מנחשת. אין נתון - היא שואלת אותך
   const autoTasks = useMemo(() => {
     const MS_3D = 3 * 24 * 60 * 60 * 1000
     const now = Date.now()
@@ -549,10 +550,13 @@ export default function PatientsScreen() {
               {/* מלאכית מציעה — auto tasks */}
               {autoTasks.length > 0 && (
                 <div className="space-y-2">
-                  <p className="flex items-center gap-1.5 text-sm font-bold text-slate-700">
-                    <Sparkles className="h-4 w-4 text-brand-500" aria-hidden="true" />
-                    מלאכית מציעה
-                  </p>
+                  <div>
+                    <p className="flex items-center gap-1.5 text-sm font-bold text-slate-700">
+                      <Sparkles className="h-4 w-4 text-brand-500" aria-hidden="true" />
+                      מלאכית מציעה
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-slate-400">מלאכית לא מנחשת. אין נתון — היא שואלת אותך</p>
+                  </div>
                   {autoTasks.map((task) => {
                     const badgeStyle = {
                       urgent:    'bg-red-50 border-red-500 text-red-700',

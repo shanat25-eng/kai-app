@@ -644,7 +644,7 @@ export default function DocumentEditScreen() {
                           <p className="text-sm text-slate-800">{d}</p>
                         </div>
                       ))}
-                      <p className="text-[11px] text-slate-400">מלאכית מציעה — את מחליטה. לעולם לא אבחנה מוגמרת.</p>
+                      <p className="text-[11px] text-slate-400">מלאכית לא מנחשת. אין נתון — היא שואלת אותך. את מחליטה.</p>
                     </div>
                   )}
                   <button
