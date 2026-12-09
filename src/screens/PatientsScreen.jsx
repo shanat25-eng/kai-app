@@ -73,6 +73,7 @@ async function enrichPatient(patient) {
     workflowBucket,
     pendingDocId: pendingDoc?.id ?? null,
     pendingDocCreatedAt: pendingDoc?.createdAt ?? null,
+    pendingDocType: pendingDoc?.documentType ?? null,
     statusLine,
     hasInitialAssessment,
     hasSessionSummary,
@@ -202,25 +203,60 @@ export default function PatientsScreen() {
     const MS_3D = 3 * 24 * 60 * 60 * 1000
     const now = Date.now()
     const tasks = []
+
     for (const p of patients) {
-      if (p.workflowBucket === 'review') {
-        const waitMs = p.pendingDocCreatedAt ? now - new Date(p.pendingDocCreatedAt).getTime() : 0
-        const isStale = waitMs >= MS_3D
-        if (isStale) {
-          tasks.push({ id: `review-${p.id}`, priority: 'urgent', label: 'דחוף', patient: p, bucket: 'review',
-            text: `${p.displayCode} — מסמך ממתין לאישורך כבר 3+ ימים` })
+      const { workflowBucket, pendingDocCreatedAt, pendingDocType, hasInitialAssessment, displayCode, statusLine } = p
+      if (workflowBucket === 'done') continue
+
+      const waitMs = pendingDocCreatedAt ? now - new Date(pendingDocCreatedAt).getTime() : 0
+      const isStale = waitMs >= MS_3D
+
+      if (workflowBucket === 'review') {
+        // Continuation request in review = URGENT (blocks access to care)
+        // OR stale 3+ days = URGENT (overdue)
+        const isContinuation = pendingDocType === DOCUMENT_TYPE.CONTINUATION_REQUEST
+        if (isContinuation || isStale) {
+          tasks.push({
+            id: `review-${p.id}`, priority: 'urgent', label: 'דחוף', patient: p, bucket: 'review',
+            text: isContinuation
+              ? `${displayCode} — בקשת המשך טיפול ממתינה לאישורך`
+              : `${displayCode} — מסמך ממתין לאישורך כבר 3+ ימים`,
+          })
         } else {
-          tasks.push({ id: `review-${p.id}`, priority: 'important', label: 'חשוב', patient: p, bucket: 'review',
-            text: `${p.displayCode} — יש מסמך ממתין לאישורך` })
+          tasks.push({
+            id: `review-${p.id}`, priority: 'important', label: 'חשוב', patient: p, bucket: 'review',
+            text: `${displayCode} — יש מסמך ממתין לאישורך`,
+          })
         }
-      } else if (p.workflowBucket === 'draft') {
-        tasks.push({ id: `draft-${p.id}`, priority: 'important', label: 'חשוב', patient: p, bucket: 'draft',
-          text: `${p.displayCode} — ${p.statusLine ?? 'חסר מידע במסמך'}` })
-      } else if (p.workflowBucket === 'none') {
-        tasks.push({ id: `none-${p.id}`, priority: 'routine', label: 'שגרתי', patient: p, bucket: 'none',
-          text: `${p.displayCode} — טרם נוצר אבחון ראשוני` })
+      } else if (workflowBucket === 'draft') {
+        // Missing initial assessment OR critical doc type (continuation/series) = IMPORTANT
+        // Regular session documentation = ROUTINE (שגרתי)
+        const isCritical =
+          !hasInitialAssessment ||
+          pendingDocType === DOCUMENT_TYPE.CONTINUATION_REQUEST ||
+          pendingDocType === DOCUMENT_TYPE.SERIES_SUMMARY
+        if (isCritical) {
+          tasks.push({
+            id: `draft-${p.id}`, priority: 'important', label: 'חשוב', patient: p, bucket: 'draft',
+            text: !hasInitialAssessment
+              ? `${displayCode} — חסר אבחון ראשוני`
+              : `${displayCode} — ${statusLine ?? 'מסמך חשוב בהכנה'}`,
+          })
+        } else {
+          tasks.push({
+            id: `draft-${p.id}`, priority: 'routine', label: 'שגרתי', patient: p, bucket: 'draft',
+            text: `${displayCode} — ${statusLine ?? 'תיעוד שגרתי בהכנה'}`,
+          })
+        }
+      } else if (workflowBucket === 'none') {
+        // No documents at all = missing initial diagnosis = IMPORTANT
+        tasks.push({
+          id: `none-${p.id}`, priority: 'important', label: 'חשוב', patient: p, bucket: 'none',
+          text: `${displayCode} — חסר אבחון ראשוני`,
+        })
       }
     }
+
     tasks.sort((a, b) => {
       const rank = { urgent: 0, important: 1, routine: 2 }
       return rank[a.priority] - rank[b.priority]
