@@ -667,14 +667,20 @@ ${htmlTag}
             placeholder="מכבי / כללית / מאוחדת / לאומית" className={inputCls} />
         </div>
 
-        {/* עיר — dropdown */}
+        {/* עיר — searchable datalist */}
         <div>
           <label className={labelCls}>עיר</label>
-          <select value={details.city} onChange={(e) => updateAddress('city', e.target.value)} className={inputCls}>
-            {ISRAELI_CITIES.map((c) => (
-              <option key={c} value={c}>{c || '— בחרי עיר —'}</option>
-            ))}
-          </select>
+          <input
+            type="text"
+            list="pw-cities-list"
+            value={details.city}
+            onChange={(e) => updateAddress('city', e.target.value)}
+            placeholder="הקליד/י לחיפוש עיר..."
+            className={inputCls}
+          />
+          <datalist id="pw-cities-list">
+            {ISRAELI_CITIES.filter(Boolean).map((c) => <option key={c} value={c} />)}
+          </datalist>
         </div>
 
         {/* רחוב */}

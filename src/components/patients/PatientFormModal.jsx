@@ -232,18 +232,20 @@ export default function PatientFormModal({ onClose, onSubmit }) {
           <LocalField label="קופת חולים" value={localForm.healthFund}
             onChange={(v) => updateLocal('healthFund', v)} placeholder="מכבי / כללית / מאוחדת / לאומית" />
 
-          {/* עיר — dropdown */}
+          {/* עיר — searchable datalist */}
           <div>
             <label className="mb-1 block text-xs font-medium text-slate-600">עיר</label>
-            <select
+            <input
+              type="text"
+              list="pf-cities-list"
               value={localForm.city}
               onChange={(e) => updateLocal('city', e.target.value)}
+              placeholder="הקליד/י לחיפוש עיר..."
               className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
-            >
-              {ISRAELI_CITIES.map((c) => (
-                <option key={c} value={c}>{c || '— בחרי עיר —'}</option>
-              ))}
-            </select>
+            />
+            <datalist id="pf-cities-list">
+              {ISRAELI_CITIES.filter(Boolean).map((c) => <option key={c} value={c} />)}
+            </datalist>
           </div>
 
           {/* רחוב */}
