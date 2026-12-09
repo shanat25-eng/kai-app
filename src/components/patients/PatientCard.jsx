@@ -81,7 +81,7 @@ function CardMenu({ displayCode, onDelete }) {
   )
 }
 
-// ── Main card ──────────────────────────────────────────────────────────────
+// ── Main card — horizontal list row ───────────────────────────────────────
 export default function PatientCard({ patient, onSelect, onDelete, onOpenDocument }) {
   const [expanded, setExpanded] = useState(false)
 
@@ -103,69 +103,65 @@ export default function PatientCard({ patient, onSelect, onDelete, onOpenDocumen
   const nextMissing = REQUIRED_DOCS.find((d) => !docStatus[d.type])
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white transition-shadow hover:shadow-md">
+    <div className="rounded-xl border border-slate-200 bg-white transition-shadow hover:shadow-sm">
 
-      {/* ── Clickable top area → workspace navigation ─── */}
-      <button
-        type="button"
-        onClick={onSelect}
-        aria-label={`פתיחת מסך העבודה של מטופל ${displayCode}`}
-        className="w-full px-5 pt-5 pb-3 text-right focus:outline-none"
-      >
-        {/* Row 1: avatar + dot  |  ring + menu */}
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-100 text-base font-extrabold text-brand-700">
-              {displayCode}
-            </span>
-            {!hasInitialAssessment && (
-              <span className="h-2 w-2 shrink-0 rounded-full bg-red-500" title="חסר אבחון ראשוני" />
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            <ProgressRing completed={completedCount} total={totalCount} />
-            {onDelete && (
-              <div onClick={(e) => e.stopPropagation()}>
-                <CardMenu displayCode={displayCode} onDelete={onDelete} />
-              </div>
-            )}
-          </div>
+      {/* ── Main row ─── */}
+      <div className="flex items-center gap-3 px-4 py-3">
+
+        {/* Avatar + red dot */}
+        <div className="relative shrink-0">
+          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-brand-100 text-sm font-extrabold text-brand-700">
+            {displayCode}
+          </span>
+          {!hasInitialAssessment && (
+            <span
+              className="absolute -top-0.5 -right-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-red-500"
+              title="חסר אבחון ראשוני"
+            />
+          )}
         </div>
 
-        {/* Row 2: age + treatment */}
-        <div className="mt-3 space-y-0.5">
-          <p className="text-xs text-slate-500">{ageRange}</p>
-          <p className="text-xs text-slate-500">{treatmentArea}</p>
-        </div>
-
-        {/* Row 3: Next missing (only when not complete) */}
-        {nextMissing && (
-          <p className="mt-2 text-xs font-medium text-orange-500">
-            הבא: {nextMissing.label}
+        {/* Middle: name + meta line — clickable → workspace */}
+        <button
+          type="button"
+          onClick={onSelect}
+          aria-label={`פתיחת מסך העבודה של מטופל ${displayCode}`}
+          className="min-w-0 flex-1 text-right focus:outline-none"
+        >
+          <p className="truncate text-sm font-semibold text-slate-900">{displayCode}</p>
+          <p className="truncate text-xs text-slate-400">
+            {[ageRange, treatmentArea].filter(Boolean).join(' · ')}
           </p>
-        )}
-        {!nextMissing && (
-          <p className="mt-2 text-xs font-medium text-green-600">הכל הושלם ✓</p>
-        )}
-      </button>
+          {nextMissing
+            ? <p className="text-[11px] font-medium text-orange-500">הבא: {nextMissing.label}</p>
+            : <p className="text-[11px] font-medium text-green-600">הכל הושלם ✓</p>}
+        </button>
 
-      {/* ── Expand / collapse toggle ─── */}
-      <button
-        type="button"
-        onClick={(e) => { e.stopPropagation(); setExpanded((v) => !v) }}
-        className="flex w-full items-center justify-end gap-1 px-5 pb-3 text-xs text-slate-400 transition-colors hover:text-slate-600"
-      >
-        {expanded ? (
-          <>הסתר <ChevronUp className="h-3 w-3" /></>
-        ) : (
-          <>מסמכים <ChevronDown className="h-3 w-3" /></>
+        {/* Ring */}
+        <ProgressRing completed={completedCount} total={totalCount} />
+
+        {/* Expand toggle */}
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); setExpanded((v) => !v) }}
+          aria-label={expanded ? 'הסתר רשימת מסמכים' : 'הצג רשימת מסמכים'}
+          className="rounded-lg p-1.5 text-slate-300 transition-colors hover:bg-slate-100 hover:text-slate-600 focus:outline-none"
+        >
+          {expanded ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+        </button>
+
+        {/* Three-dot menu */}
+        {onDelete && (
+          <div onClick={(e) => e.stopPropagation()}>
+            <CardMenu displayCode={displayCode} onDelete={onDelete} />
+          </div>
         )}
-      </button>
+      </div>
 
       {/* ── Expanded checklist ─── */}
       {expanded && (
         <div
-          className="border-t border-slate-100 px-5 py-3 space-y-2"
+          className="border-t border-slate-100 px-4 pb-3 pt-2 space-y-2"
           onClick={(e) => e.stopPropagation()}
         >
           {REQUIRED_DOCS.map(({ type, label }) => {
@@ -191,14 +187,12 @@ export default function PatientCard({ patient, onSelect, onDelete, onOpenDocumen
               </div>
             )
           })}
+          <p className="pt-1 text-[11px] text-slate-400">
+            מפגש אחרון: {formatDate(lastSessionDate) ?? '—'} · {documentsCount}{' '}
+            {documentsCount === 1 ? 'מסמך' : 'מסמכים'}
+          </p>
         </div>
       )}
-
-      {/* ── Bottom stats ─── */}
-      <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-400">
-        מפגש אחרון: {formatDate(lastSessionDate) ?? '—'} | {documentsCount}{' '}
-        {documentsCount === 1 ? 'מסמך' : 'מסמכים'}
-      </p>
     </div>
   )
 }

@@ -9,7 +9,7 @@ function escapeHtml(str) {
     .replace(/"/g, '&quot;')
 }
 
-function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, localPatientName, localDetails, logoSrc }) {
+function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinicianTitle, clinicianClinic, clinicianAddress, clinicianPhone, clinicianLogo, localPatientName, localDetails }) {
   const d = localDetails ?? {}
   const name = localPatientName || d.name || ''
   const title = DOCUMENT_TYPE_CONFIG[doc.documentType]?.label ?? 'מסמך קליני'
@@ -142,7 +142,7 @@ function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, localP
 </head>
 <body>
   <div class="page">
-    ${logoSrc ? `<div style="text-align:center;margin-bottom:8px;"><img src="${logoSrc}" alt="K.ai" style="height:60px;width:auto;" /></div>` : ''}
+    ${clinicianLogo ? `<div style="text-align:right;margin-bottom:14px;"><img src="${clinicianLogo}" alt="לוגו" style="max-height:60px;max-width:200px;object-fit:contain;" /></div>` : ''}
     <div class="top-row">
       <span>בס"ד</span>
       <span>תאריך: ${escapeHtml(approvedDate)}</span>
@@ -155,24 +155,23 @@ function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, localP
     <div class="signature">
       <div>בברכה,</div>
       <div class="sig-name">${clinicianName ? escapeHtml(clinicianName) : '_______________________'}</div>
-      <div class="sig-role">קלינאית תקשורת</div>
-      <div class="sig-role">מ.ר. ${licenseNumber ? escapeHtml(licenseNumber) : '____________'}</div>
+      ${clinicianTitle ? `<div class="sig-role">${escapeHtml(clinicianTitle)}</div>` : '<div class="sig-role">קלינאית תקשורת</div>'}
+      ${licenseNumber ? `<div class="sig-role">מ.ר. ${escapeHtml(licenseNumber)}</div>` : ''}
+      ${clinicianClinic ? `<div class="sig-role">${escapeHtml(clinicianClinic)}</div>` : ''}
+      ${clinicianAddress ? `<div class="sig-role">${escapeHtml(clinicianAddress)}</div>` : ''}
+      ${clinicianPhone ? `<div class="sig-role">${escapeHtml(clinicianPhone)}</div>` : ''}
       <div>
         <span class="sig-line">&nbsp;</span>
         <span style="font-size:9pt;color:#64748b;margin-right:6px;">חתימה וחותמת</span>
       </div>
-    </div>
-    <div class="footer-note">
-      הופק באמצעות K.ai &nbsp;|&nbsp; &copy; 2026 K.ai &nbsp;|&nbsp; פיילוט — לשימוש בדיקה בלבד
     </div>
   </div>
 </body>
 </html>`
 }
 
-export function downloadDocumentAsWord({ doc, patient, clinicianName, licenseNumber, localPatientName, localDetails }) {
-  const logoSrc = typeof window !== 'undefined' ? window.location.origin + '/logo.png' : ''
-  const html = buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, localPatientName, localDetails, logoSrc })
+export function downloadDocumentAsWord({ doc, patient, clinicianName, licenseNumber, clinicianTitle, clinicianClinic, clinicianAddress, clinicianPhone, clinicianLogo, localPatientName, localDetails }) {
+  const html = buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinicianTitle, clinicianClinic, clinicianAddress, clinicianPhone, clinicianLogo, localPatientName, localDetails })
   const wordHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40" dir="rtl" lang="he">${html.slice(html.indexOf('<head>'))}`
   const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword;charset=utf-8' })
   const url = URL.createObjectURL(blob)
@@ -185,9 +184,8 @@ export function downloadDocumentAsWord({ doc, patient, clinicianName, licenseNum
   URL.revokeObjectURL(url)
 }
 
-export function printDocumentAsPdf({ doc, patient, clinicianName, licenseNumber, localPatientName, localDetails }) {
-  const logoSrc = typeof window !== 'undefined' ? window.location.origin + '/logo.png' : ''
-  const html = buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, localPatientName, localDetails, logoSrc })
+export function printDocumentAsPdf({ doc, patient, clinicianName, licenseNumber, clinicianTitle, clinicianClinic, clinicianAddress, clinicianPhone, clinicianLogo, localPatientName, localDetails }) {
+  const html = buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinicianTitle, clinicianClinic, clinicianAddress, clinicianPhone, clinicianLogo, localPatientName, localDetails })
   const win = window.open('', '_blank', 'width=820,height=950')
   if (!win) {
     throw new Error('הדפדפן חסם חלון קופץ — אפשרי חלונות קופצים או הורידי ל-Word')

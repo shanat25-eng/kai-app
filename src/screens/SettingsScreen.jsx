@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { CheckCircle2, ShieldCheck, TriangleAlert, UserCheck, Save, PenLine, Upload, X } from 'lucide-react'
+import { CheckCircle2, ShieldCheck, TriangleAlert, UserCheck, Save, PenLine, Upload, X, Building2 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { getAgreement, getDemoAgreement } from '../api/agreements'
 import { formatDate } from '../utils/formatDate'
@@ -11,9 +11,18 @@ export default function SettingsScreen() {
   // Profile fields
   const [fullName, setFullName] = useState('')
   const [licenseNumber, setLicenseNumber] = useState('')
+  const [title, setTitle] = useState('')
+  const [clinicName, setClinicName] = useState('')
+  const [address, setAddress] = useState('')
+  const [phone, setPhone] = useState('')
   const [isSaving, setIsSaving] = useState(false)
   const [savedOk, setSavedOk] = useState(false)
   const [saveError, setSaveError] = useState(null)
+
+  // Logo
+  const [logoData, setLogoData] = useState(null)
+  const [logoPreview, setLogoPreview] = useState(null)
+  const logoUploadRef = useRef(null)
 
   // Agreement / signature
   const [agreementDate, setAgreementDate] = useState(null)
@@ -30,6 +39,12 @@ export default function SettingsScreen() {
     if (!clinician) return
     setFullName(clinician.displayName || '')
     setLicenseNumber(clinician.licenseNumber || '')
+    setTitle(clinician.title || '')
+    setClinicName(clinician.clinicName || '')
+    setAddress(clinician.address || '')
+    setPhone(clinician.phone || '')
+    setLogoData(clinician.logoData || null)
+    setLogoPreview(clinician.logoData || null)
 
     if (clinician.isDemo) {
       const row = getDemoAgreement()
@@ -43,13 +58,29 @@ export default function SettingsScreen() {
     }
   }, [clinician?.id, clinician?.isDemo])
 
+  function handleLogoUpload(e) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (!file.type.startsWith('image/')) {
+      setSaveError('יש להעלות קובץ תמונה (JPG, PNG).')
+      return
+    }
+    const reader = new FileReader()
+    reader.onload = (ev) => {
+      setLogoData(ev.target.result)
+      setLogoPreview(ev.target.result)
+      setSaveError(null)
+    }
+    reader.readAsDataURL(file)
+  }
+
   async function handleSave(e) {
     e.preventDefault()
     setIsSaving(true)
     setSavedOk(false)
     setSaveError(null)
     try {
-      await updateProfile({ fullName, licenseNumber })
+      await updateProfile({ fullName, licenseNumber, title, clinicName, address, phone, logoData })
       setSavedOk(true)
     } catch (err) {
       console.error('kai: failed to update clinician profile', err)
@@ -109,37 +140,85 @@ export default function SettingsScreen() {
         <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
           <div className="flex items-center gap-2">
             <UserCheck className="h-5 w-5 text-brand-600" aria-hidden="true" />
-            <h2 className="text-sm font-bold text-slate-900">פרטי הקלינאית לחתימה בדוחות</h2>
+            <h2 className="text-sm font-bold text-slate-900">פרטי הקלינאית לכותרת הדוחות</h2>
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
-              <label htmlFor="clinicianFullName" className="mb-1 block text-sm font-medium text-slate-700">
-                שם מלא לחתימה
-              </label>
+              <label htmlFor="clinicianFullName" className="mb-1 block text-sm font-medium text-slate-700">שם מלא</label>
               <input
-                id="clinicianFullName"
-                type="text"
-                value={fullName}
+                id="clinicianFullName" type="text" value={fullName}
                 onChange={(e) => { setFullName(e.target.value); setSavedOk(false) }}
-                placeholder="לדוגמה: ישראל ישראלי"
+                placeholder="לדוגמה: שרה לוי"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
               />
             </div>
-
             <div>
-              <label htmlFor="clinicianLicense" className="mb-1 block text-sm font-medium text-slate-700">
-                מספר רישיון משרד הבריאות (מ.ר.)
-              </label>
+              <label htmlFor="clinicianTitle" className="mb-1 block text-sm font-medium text-slate-700">תואר / תפקיד</label>
               <input
-                id="clinicianLicense"
-                type="text"
-                value={licenseNumber}
+                id="clinicianTitle" type="text" value={title}
+                onChange={(e) => { setTitle(e.target.value); setSavedOk(false) }}
+                placeholder="לדוגמה: קלינאית תקשורת M.Sc."
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
+              />
+            </div>
+            <div>
+              <label htmlFor="clinicianLicense" className="mb-1 block text-sm font-medium text-slate-700">מספר רישיון (מ.ר.)</label>
+              <input
+                id="clinicianLicense" type="text" value={licenseNumber}
                 onChange={(e) => { setLicenseNumber(e.target.value); setSavedOk(false) }}
                 placeholder="לדוגמה: 11-000000"
                 className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
               />
             </div>
+            <div>
+              <label htmlFor="clinicianClinic" className="mb-1 block text-sm font-medium text-slate-700">שם המרפאה / קליניקה</label>
+              <input
+                id="clinicianClinic" type="text" value={clinicName}
+                onChange={(e) => { setClinicName(e.target.value); setSavedOk(false) }}
+                placeholder="לדוגמה: מרפאת הדיבור תל אביב"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
+              />
+            </div>
+            <div>
+              <label htmlFor="clinicianAddress" className="mb-1 block text-sm font-medium text-slate-700">כתובת</label>
+              <input
+                id="clinicianAddress" type="text" value={address}
+                onChange={(e) => { setAddress(e.target.value); setSavedOk(false) }}
+                placeholder="לדוגמה: רחוב הרצל 10, תל אביב"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
+              />
+            </div>
+            <div>
+              <label htmlFor="clinicianPhone" className="mb-1 block text-sm font-medium text-slate-700">טלפון</label>
+              <input
+                id="clinicianPhone" type="tel" value={phone}
+                onChange={(e) => { setPhone(e.target.value); setSavedOk(false) }}
+                placeholder="לדוגמה: 050-1234567"
+                className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
+              />
+            </div>
+          </div>
+
+          {/* Logo upload */}
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">לוגו המרפאה (יופיע בראש הדוח)</label>
+            <div className="flex items-center gap-3">
+              {logoPreview
+                ? <img src={logoPreview} alt="לוגו" className="max-h-12 max-w-[160px] rounded border border-slate-200 bg-white object-contain p-1" />
+                : <span className="text-xs text-slate-400">אין לוגו שמור</span>}
+              <button type="button" onClick={() => logoUploadRef.current?.click()}
+                className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100">
+                <Upload className="h-3.5 w-3.5" />
+                {logoPreview ? 'החלף לוגו' : 'העלה לוגו'}
+              </button>
+              {logoPreview && (
+                <button type="button" onClick={() => { setLogoData(null); setLogoPreview(null); setSavedOk(false) }}
+                  className="text-xs text-red-500 hover:underline">הסר</button>
+              )}
+            </div>
+            <input ref={logoUploadRef} type="file" accept="image/*" className="hidden" onChange={handleLogoUpload} />
+            <p className="mt-1 text-xs text-slate-400">PNG / JPG מומלץ, מקסימום 1MB. הלוגו יופיע בלבד בדוחות — ללא כל אזכור K.ai.</p>
           </div>
 
           <p className="text-xs text-slate-400">חשבון מחובר: {clinician?.email ?? '—'}</p>

@@ -74,49 +74,56 @@ export default function DocumentsScreen() {
         </span>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 bg-white p-3">
-        <div className="relative min-w-[200px] flex-1">
-          <Search
-            className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
-            aria-hidden="true"
-          />
-          <input
-            type="text"
-            aria-label="חיפוש לפי קוד מטופל או תוכן"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="חיפוש לפי קוד מטופל או תוכן..."
-            className="w-full rounded-lg border border-slate-200 py-1.5 pl-3 pr-9 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
-          />
-        </div>
+      {/* Search bar */}
+      <div className="relative">
+        <Search
+          className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+          aria-hidden="true"
+        />
+        <input
+          type="text"
+          aria-label="חיפוש לפי קוד מטופל או תוכן"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder="חיפוש לפי קוד מטופל או תוכן..."
+          className="w-full rounded-xl border border-slate-200 bg-white py-2 pl-3 pr-9 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
+        />
+      </div>
 
-        <select
-          value={typeFilter}
-          onChange={(e) => setTypeFilter(e.target.value)}
-          aria-label="סינון לפי סוג מסמך"
-          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-700 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
-        >
-          <option value="all">כל סוגי המסמכים</option>
-          {Object.entries(DOCUMENT_TYPE_CONFIG).map(([key, cfg]) => (
-            <option key={key} value={key}>
-              {cfg.label}
-            </option>
-          ))}
-        </select>
+      {/* Type filter chips */}
+      <div className="flex flex-wrap gap-2" role="group" aria-label="סינון לפי סוג מסמך">
+        {[{ key: 'all', label: 'הכל' }, ...Object.entries(DOCUMENT_TYPE_CONFIG).map(([key, cfg]) => ({ key, label: cfg.label }))].map(({ key, label }) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setTypeFilter(key)}
+            className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+              typeFilter === key
+                ? 'border-brand-500 bg-brand-600 text-white'
+                : 'border-slate-200 bg-white text-slate-600 hover:border-brand-300 hover:text-brand-700'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
 
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value)}
-          aria-label="סינון לפי סטטוס"
-          className="rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm text-slate-700 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
-        >
-          <option value="all">כל הסטטוסים</option>
-          {Object.values(DOCUMENT_STATUS).map((st) => (
-            <option key={st} value={st}>
-              {DOCUMENT_STATUS_CONFIG[st]?.label ?? st}
-            </option>
-          ))}
-        </select>
+      {/* Status filter chips */}
+      <div className="flex flex-wrap gap-2" role="group" aria-label="סינון לפי סטטוס">
+        {[{ key: 'all', label: 'כל הסטטוסים' }, ...Object.values(DOCUMENT_STATUS).map((st) => ({ key: st, label: DOCUMENT_STATUS_CONFIG[st]?.label ?? st }))].map(({ key, label }) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => setStatusFilter(key)}
+            className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+              statusFilter === key
+                ? 'border-slate-700 bg-slate-700 text-white'
+                : 'border-slate-200 bg-white text-slate-600 hover:border-slate-400 hover:text-slate-800'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
       </div>
 
       {isLoading && (

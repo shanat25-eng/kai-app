@@ -347,13 +347,24 @@ export default function DocumentEditScreen() {
     }
   }
 
+  function clinicianExportFields() {
+    return {
+      clinicianName: clinician?.displayName || '',
+      licenseNumber: clinician?.licenseNumber || '',
+      clinicianTitle: clinician?.title || '',
+      clinicianClinic: clinician?.clinicName || '',
+      clinicianAddress: clinician?.address || '',
+      clinicianPhone: clinician?.phone || '',
+      clinicianLogo: clinician?.logoData || null,
+    }
+  }
+
   async function handleDownloadWord() {
     const localDetails = await getLocalPatientDetails(patient?.displayCode)
     downloadDocumentAsWord({
       doc: currentDocument,
       patient,
-      clinicianName: clinician?.displayName || '',
-      licenseNumber: clinician?.licenseNumber || '',
+      ...clinicianExportFields(),
       localPatientName: localDetails.name,
       localDetails,
     })
@@ -367,8 +378,7 @@ export default function DocumentEditScreen() {
       printDocumentAsPdf({
         doc: currentDocument,
         patient,
-        clinicianName: clinician?.displayName || '',
-        licenseNumber: clinician?.licenseNumber || '',
+        ...clinicianExportFields(),
         localPatientName: localDetails.name,
         localDetails,
       })

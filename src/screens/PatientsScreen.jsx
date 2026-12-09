@@ -117,7 +117,7 @@ export default function PatientsScreen() {
   const [basketFilter, setBasketFilter] = useState(null)
 
   const [showDone, setShowDone] = useState(false)
-  const [statusTab, setStatusTab] = useState('active')
+  const [statusTab, setStatusTab] = useState('active') // 'active' | 'archive'
 
   const [showTaskDrawer, setShowTaskDrawer] = useState(false)
 
@@ -326,7 +326,6 @@ export default function PatientsScreen() {
           <div className="flex items-center justify-between gap-4">
             <div className="flex gap-1 rounded-xl bg-slate-100 p-1">
               {[
-                { key: 'all',     label: 'הכל',    count: patients.length },
                 { key: 'active',  label: 'פעילים',  count: patients.filter((p) => p.workflowBucket !== 'done').length },
                 { key: 'archive', label: 'ארכיון',  count: donePatients.length },
               ].map(({ key, label, count }) => (
@@ -378,7 +377,7 @@ export default function PatientsScreen() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="space-y-2">
               {filteredPatients.map((patient) => (
                 <PatientCard
                   key={patient.id}
@@ -408,7 +407,7 @@ export default function PatientsScreen() {
                   : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
               </button>
               {showDone && (
-                <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="mt-3 space-y-2">
                   {donePatients.map((patient) => (
                     <PatientCard
                       key={patient.id}

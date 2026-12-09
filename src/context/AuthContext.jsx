@@ -64,16 +64,26 @@ export function AuthProvider({ children }) {
         fullName: session.user.user_metadata?.full_name ?? session.user.email,
         displayName: session.user.user_metadata?.full_name ?? '',
         licenseNumber: session.user.user_metadata?.license_number ?? '',
+        title: session.user.user_metadata?.title ?? '',
+        clinicName: session.user.user_metadata?.clinic_name ?? '',
+        address: session.user.user_metadata?.address ?? '',
+        phone: session.user.user_metadata?.phone ?? '',
+        logoData: session.user.user_metadata?.logo_data ?? null,
         privacyAcceptedAt: session.user.user_metadata?.privacy_accepted_at ?? null,
         role: 'קלינאית תקשורת',
         isDemo: isDemoMode,
       }
     : null
 
-  async function updateProfile({ fullName, licenseNumber, privacyAcceptedAt }) {
+  async function updateProfile({ fullName, licenseNumber, title, clinicName, address, phone, logoData, privacyAcceptedAt }) {
     const data = {}
     if (fullName !== undefined) data.full_name = fullName.trim()
     if (licenseNumber !== undefined) data.license_number = licenseNumber.trim()
+    if (title !== undefined) data.title = title.trim()
+    if (clinicName !== undefined) data.clinic_name = clinicName.trim()
+    if (address !== undefined) data.address = address.trim()
+    if (phone !== undefined) data.phone = phone.trim()
+    if (logoData !== undefined) data.logo_data = logoData
     if (privacyAcceptedAt !== undefined) data.privacy_accepted_at = privacyAcceptedAt
     const { data: res, error: updErr } = await supabase.auth.updateUser({ data })
     if (updErr) throw updErr
