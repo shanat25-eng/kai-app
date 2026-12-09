@@ -383,25 +383,25 @@ function StepSection({ label, title, status, children }) {
   const { icon, cls } = statusConfig[status] ?? statusConfig.partial
 
   return (
-    <div className="rounded-xl border border-slate-200 bg-white">
+    <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-3 px-4 py-3 text-right"
+        className="flex w-full items-center gap-3 px-5 py-4 text-right"
       >
-        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-600 text-xs font-bold text-white">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-600 text-sm font-bold text-white">
           {label}
         </span>
-        <span className="flex-1 text-sm font-bold text-slate-900">{title}</span>
+        <span className="flex-1 text-base font-bold text-slate-900">{title}</span>
         <span className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${cls}`}>
           {icon}
         </span>
         {open
-          ? <ChevronUp className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />
-          : <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" aria-hidden="true" />}
+          ? <ChevronUp className="h-5 w-5 shrink-0 text-slate-500" aria-hidden="true" />
+          : <ChevronDown className="h-5 w-5 shrink-0 text-slate-500" aria-hidden="true" />}
       </button>
       {open && (
-        <div className="space-y-3 border-t border-slate-100 px-4 py-4">
+        <div className="space-y-3 border-t border-slate-100 px-5 py-4">
           {children}
         </div>
       )}

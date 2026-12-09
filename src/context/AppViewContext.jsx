@@ -34,7 +34,7 @@ const PATIENT_SCOPED_VIEWS = new Set([
 const AppViewContext = createContext(null)
 
 export function AppViewProvider({ children }) {
-  const [activeView, setActiveViewInternal] = useState(VIEWS.HOME)
+  const [activeView, setActiveViewInternal] = useState(VIEWS.PATIENTS)
   // ה-ID הפנימי של המטופל הנבחר לצורך מסך העבודה. לעולם לא מוצג
   // כזהות "נראית" של המטופל — displayCode הוא הזהות היחידה שמוצגת.
   const [selectedPatientId, setSelectedPatientId] = useState(null)

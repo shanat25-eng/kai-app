@@ -1,8 +1,7 @@
-import { Home, Users, FileText, Settings } from 'lucide-react'
+import { Users, FileText, Settings } from 'lucide-react'
 import { VIEWS, useAppView } from '../../context/AppViewContext'
 
 const NAV_ITEMS = [
-  { key: VIEWS.HOME, label: 'בית', icon: Home },
   { key: VIEWS.PATIENTS, label: 'מטופלים', icon: Users },
   { key: VIEWS.DOCUMENTS, label: 'מסמכים', icon: FileText },
   { key: VIEWS.SETTINGS, label: 'הגדרות', icon: Settings },

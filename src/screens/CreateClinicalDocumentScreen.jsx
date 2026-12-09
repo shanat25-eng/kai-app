@@ -28,6 +28,8 @@ import { formatDate } from '../utils/formatDate'
 
 const AUDIO_UPLOAD_EXTENSIONS = ['mp3', 'm4a', 'ogg', 'wav', 'webm']
 const AUDIO_UPLOAD_MAX_BYTES = 25 * 1024 * 1024
+const TEXT_UPLOAD_EXTENSIONS = ['txt', 'pdf', 'docx', 'doc']
+const TEXT_UPLOAD_MAX_BYTES = 10 * 1024 * 1024
 
 const DOC_META = {
   [DOCUMENT_TYPE.INITIAL_ASSESSMENT]: {
@@ -115,6 +117,11 @@ export default function CreateClinicalDocumentScreen() {
   const audioChunksRef = useRef([])
   const audioFileInputRef = useRef(null)
   const isAudioBusy = isRecording || isTranscribing
+
+  const [isExtractingFile, setIsExtractingFile] = useState(false)
+  const [fileExtractError, setFileExtractError] = useState(null)
+  const [uploadedFileName, setUploadedFileName] = useState(null)
+  const textFileInputRef = useRef(null)
 
   useEffect(() => {
     let cancelled = false
@@ -299,6 +306,37 @@ export default function CreateClinicalDocumentScreen() {
     await transcribeAndAppend(file, file.name)
   }
 
+  async function handleUploadTextFile(file) {
+    if (!file) return
+    setFileExtractError(null)
+    setUploadedFileName(null)
+    const ext = file.name.split('.').pop()?.toLowerCase()
+    if (!TEXT_UPLOAD_EXTENSIONS.includes(ext)) {
+      setFileExtractError('סוג קובץ לא נתמך. יש להעלות קובץ txt, pdf או docx.')
+      return
+    }
+    if (file.size > TEXT_UPLOAD_MAX_BYTES) {
+      setFileExtractError('הקובץ גדול מדי (מקסימום 10MB).')
+      return
+    }
+    setIsExtractingFile(true)
+    try {
+      const formData = new FormData()
+      formData.append('file', file, file.name)
+      const { text } = await apiUpload('/extract-text', formData)
+      if (text) {
+        setNotesText((prev) => (prev ? `${prev}\n\n${text}` : text))
+        setUploadedFileName(file.name)
+        setFormError(null)
+      }
+    } catch (err) {
+      console.error('kai: text extract failed:', err.message, err)
+      setFileExtractError(`שגיאה בחילוץ הטקסט: ${err.message}`)
+    } finally {
+      setIsExtractingFile(false)
+    }
+  }
+
   async function transcribeAndAppend(audio, filename) {
     setIsTranscribing(true)
     try {
@@ -338,10 +376,10 @@ export default function CreateClinicalDocumentScreen() {
       <button
         type="button"
         onClick={backToPatientWorkspace}
-        className="flex items-center gap-1 text-sm text-slate-500 transition-colors hover:text-slate-800"
+        className="flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-700"
       >
         <ArrowRight className="h-4 w-4" aria-hidden="true" />
-        חזרה למסך העבודה של המטופל
+        חזרה למטופל
       </button>
 
       {isLoading ? (
@@ -513,6 +551,33 @@ export default function CreateClinicalDocumentScreen() {
                     {formError}
                   </p>
                 )}
+                <div className="mt-2 flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => textFileInputRef.current?.click()}
+                    disabled={isExtractingFile || isAudioBusy}
+                    className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-60"
+                  >
+                    <FileText className="h-3.5 w-3.5" />
+                    {isExtractingFile ? 'מחלצת טקסט…' : 'העלאת קובץ טקסט (.docx / .pdf / .txt)'}
+                  </button>
+                  {uploadedFileName && (
+                    <span className="text-xs text-success-700">✓ {uploadedFileName}</span>
+                  )}
+                  {fileExtractError && (
+                    <p className="text-xs text-red-600">{fileExtractError}</p>
+                  )}
+                </div>
+                <input
+                  ref={textFileInputRef}
+                  type="file"
+                  accept={TEXT_UPLOAD_EXTENSIONS.map((e) => `.${e}`).join(',')}
+                  className="hidden"
+                  onChange={(e) => {
+                    handleUploadTextFile(e.target.files?.[0])
+                    e.target.value = ''
+                  }}
+                />
               </div>
 
               <div className="flex justify-end">
