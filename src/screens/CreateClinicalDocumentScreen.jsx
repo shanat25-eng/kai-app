@@ -117,6 +117,9 @@ export default function CreateClinicalDocumentScreen() {
   const [isSaving, setIsSaving] = useState(false)
   const [saveError, setSaveError] = useState(null)
 
+  const [seriesAudience, setSeriesAudience] = useState('continuation')
+  const [audienceOtherText, setAudienceOtherText] = useState('')
+
   const [isRecording, setIsRecording] = useState(false)
   const [isTranscribing, setIsTranscribing] = useState(false)
   const [recordError, setRecordError] = useState(null)
@@ -287,12 +290,15 @@ export default function CreateClinicalDocumentScreen() {
       isLowData: usedDocs.length + (notesText.trim() ? 1 : 0) <= 1,
     })
     try {
+      const ctx = patient ? { ageRange: patient.ageRange, treatmentArea: patient.treatmentArea } : {}
+      if (docType === DOCUMENT_TYPE.SERIES_SUMMARY) {
+        ctx.seriesAudience = seriesAudience
+        if (seriesAudience === 'other') ctx.audienceOtherText = audienceOtherText.trim()
+      }
       const result = await generateClinicalDocument({
         documentType: docType,
         sourceText: buildCombinedSourceText(),
-        patientContext: patient
-          ? { ageRange: patient.ageRange, treatmentArea: patient.treatmentArea }
-          : undefined,
+        patientContext: Object.keys(ctx).length > 0 ? ctx : undefined,
       })
       setDraft(result)
       setStep('draft')
@@ -508,6 +514,46 @@ export default function CreateClinicalDocumentScreen() {
             <h1 className="text-lg font-bold text-slate-900">{meta.title}</h1>
             <p className="mt-1 text-sm text-slate-500">{meta.subtitle}</p>
           </div>
+
+          {docType === DOCUMENT_TYPE.SERIES_SUMMARY && (
+            <div className="rounded-xl border border-brand-200 bg-brand-50 p-4 space-y-3" dir="rtl">
+              <p className="text-sm font-bold text-brand-800">לאיזה גורם מיועד הסיכום?</p>
+              <p className="text-xs text-slate-600">מלאכית תשנה את הדגש והשפה בהתאם לנמען — אותן עובדות, מיקוד שונה.</p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                {[
+                  { value: 'continuation', emoji: '🏥', label: 'המשך טיפול', desc: 'קופ"ח / ועדה — דגש קליני' },
+                  { value: 'vaadat',       emoji: '🏫', label: 'ועדת חינוך',  desc: 'זכ"א / שילוב — דגש פדגוגי-למידה' },
+                  { value: 'bituach_leumi', emoji: '📋', label: 'ביטוח לאומי', desc: 'נכות / קצבה — דגש תפקודי' },
+                  { value: 'other',        emoji: '✏️', label: 'אחר',         desc: 'כתבי את המטרה' },
+                ].map(({ value, emoji, label, desc }) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setSeriesAudience(value)}
+                    className={`flex flex-col rounded-xl border p-3 text-right transition-colors ${
+                      seriesAudience === value
+                        ? 'border-brand-400 bg-white ring-2 ring-brand-300'
+                        : 'border-slate-200 bg-white hover:border-brand-200 hover:bg-brand-50'
+                    }`}
+                  >
+                    <span className="mb-1 text-xl" role="img" aria-hidden="true">{emoji}</span>
+                    <span className="text-sm font-semibold text-slate-900">{label}</span>
+                    <span className="mt-0.5 text-[11px] text-slate-500 leading-tight">{desc}</span>
+                  </button>
+                ))}
+              </div>
+              {seriesAudience === 'other' && (
+                <input
+                  type="text"
+                  value={audienceOtherText}
+                  onChange={(e) => setAudienceOtherText(e.target.value)}
+                  placeholder="לדוגמה: גורם ביטוחי פרטי, מכון שיקומי, בית-ספר..."
+                  className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-800 placeholder:text-slate-400 focus:border-brand-400 focus:outline-none focus:ring-1 focus:ring-brand-300"
+                  dir="rtl"
+                />
+              )}
+            </div>
+          )}
 
           <div className="flex items-start gap-2 rounded-lg border border-caution-500 bg-caution-50 px-3 py-2.5 text-sm text-caution-700">
             <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
@@ -774,6 +820,10 @@ export default function CreateClinicalDocumentScreen() {
                 </p>
               )}
               <p className="text-xs text-slate-400">{sourceSummary.text}</p>
+              {docType === DOCUMENT_TYPE.SERIES_SUMMARY && (() => {
+                const audienceLabel = { continuation: 'המשך טיפול', vaadat: 'ועדת חינוך', bituach_leumi: 'ביטוח לאומי', other: audienceOtherText || 'אחר' }[seriesAudience]
+                return <p className="text-xs text-brand-600">דגש: {audienceLabel}</p>
+              })()}
             </div>
           )}
 

@@ -19,6 +19,7 @@ const DOC_TEMPLATES = {
   },
   series_summary: {
     title: 'דוח סיכום סדרת טיפולים',
+    // role is set dynamically by buildSeriesSummaryRole() based on audience
     role: `הכן דוח סיכום סדרת טיפולים מקצועי בקלינאות תקשורת בישראל, על בסיס סיכומי המפגשים, האבחון והערות הקלינאית שצורפו בלבד.
 כתבי בשפה פשוטה וברורה המובנת גם לאנשי חינוך, הורים וחברי ועדה — לא רק לקלינאים.
 
@@ -51,6 +52,41 @@ const DOC_TEMPLATES = {
 
 const MISSING_FALLBACK = 'לא נמצא מידע במסמכים — נא להשלים ידנית'
 
+const SERIES_SUMMARY_BASE_RULES = `
+כלל מיוחד לסעיפי "מה השתפר" ו"מה עדיין לא הושג": כתבי דוגמאות אמיתיות ומפורשות מהתיעוד. אם אין דוגמאות — כתבי: "${MISSING_FALLBACK}".
+כלל מיוחד לסעיף "פיענוח המלצות": תרגמי את ההמלצות לשפה יומיומית המתאימה לקהל היעד. אין להמציא מספר מפגשים.
+כלל מיוחד לסעיף "המלצת הקלינאית": כתבי בדיוק: "המלצת הקלינאית: ____" — הקלינאית תמלא זאת בעצמה.`
+
+function buildSeriesSummaryRole(patientContext) {
+  const audience = patientContext?.seriesAudience ?? 'continuation'
+  const otherPurpose = patientContext?.audienceOtherText ?? ''
+
+  const audiencePreamble = {
+    continuation: `הכן דוח סיכום סדרת טיפולים המיועד לצורך **המשך טיפול** (קופת חולים / ועדה / מכון להתפתחות הילד).
+דגש עיקרי — **קליני**: מה השתפר מבחינה קלינית, מה עדיין לא הושג ומדוע, ולמה נדרש המשך טיפול. הסברי את הפגיעה הקלינית המתמשכת שמצדיקה טיפול נוסף.
+שפה: מקצועית-רפואית, מתאימה לקופת חולים ולוועדה.`,
+
+    vaadat: `הכן דוח סיכום סדרת טיפולים המיועד לוועדת זכאות / שילוב במשרד החינוך (ועדת זכ"א / שילוב).
+דגש עיקרי — **חינוכי-פדגוגי**: כיצד הקשיים משפיעים על תפקוד הילד/ה בכיתה, השתתפות בלמידה, הקשבה, הבנת הוראות, תקשורת עם המורה והחברים. מה הילד/ה צריכ/ה כדי ללמוד טוב יותר.
+חשוב: אל תתמקדי בהיגוי בלבד — תארי את ההשפעה הרחבה על הלמידה. הוועדה מחפשת: מה מגביל את הילד/ה בכיתה, ומה יעזור לה/ו ללמוד.
+שפה: רשמית-ביורוקרטית המתאימה למשרד החינוך.`,
+
+    bituach_leumi: `הכן דוח סיכום סדרת טיפולים המיועד לביטוח לאומי (תביעת נכות / קצבה / שיקום).
+דגש עיקרי — **תפקודי-יומיומי**: מה הילד/ה אינ/ה מסוגל/ת לעשות בכוחות עצמ/ה, מגבלות בתפקוד היומיומי (שיחה, הבנה, בקשת עזרה, קשרים חברתיים). תארי מה קורה בפועל.
+חשוב: השתמשי בשפה פונקציונלית מדויקת המדברת על מגבלות בחיי היומיום. ביטוח לאומי מחפש: מה הילד/ה לא יכול/ה לעשות ביחס לבני/בנות גילה.
+שפה: פורמלית, ענייניות, ללא ז'רגון קליני צפוף.`,
+
+    other: `הכן דוח סיכום סדרת טיפולים המיועד לצורך: ${otherPurpose || 'לא פורש'}.
+הוסיפי דגש על הנקודות שהכי רלוונטיות למטרה זו, ובחרי שפה המתאימה לנמען.`,
+  }
+
+  const preamble = audiencePreamble[audience] ?? audiencePreamble.continuation
+  return `${preamble}
+
+על בסיס סיכומי המפגשים, האבחון והערות הקלינאית שצורפו בלבד. עובדות מהתיעוד בלבד — לא להמציא.
+${SERIES_SUMMARY_BASE_RULES}`
+}
+
 function buildSystemPrompt(template) {
   const keysSpec = template.sections.map((s) => `- "${s.key}": ${s.label}`).join('\n')
   return `את עוזרת תיעוד קליני לקלינאיות תקשורת בישראל. כתבי תמיד בגוף נקבה.
@@ -77,10 +113,14 @@ export default async function handler(req, res) {
   if (!authUser) return
 
   const { documentType, sourceText, patientContext } = req.body ?? {}
-  const template = DOC_TEMPLATES[documentType]
+  let template = DOC_TEMPLATES[documentType]
   if (!template) {
     return res.status(400).json({ error: 'סוג מסמך לא נתמך' })
   }
+  if (documentType === 'series_summary') {
+    template = { ...template, role: buildSeriesSummaryRole(patientContext) }
+  }
+
   if (!sourceText || typeof sourceText !== 'string' || !sourceText.trim()) {
     return res.status(400).json({ error: 'נא להזין תיאור או לבחור מסמכי מקור' })
   }
