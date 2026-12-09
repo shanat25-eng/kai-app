@@ -70,6 +70,7 @@ async function enrichPatient(patient) {
     workflowBucket,
     pendingDocId: pendingDoc?.id ?? null,
     statusLine,
+    hasInitialAssessment,
   }
 }
 
@@ -440,7 +441,7 @@ export default function PatientsScreen() {
               </button>
             </div>
           ) : (
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {filteredPatients.map((patient) => (
                 <PatientCard
                   key={patient.id}
@@ -469,7 +470,7 @@ export default function PatientsScreen() {
                   : <ChevronDown className="h-4 w-4" aria-hidden="true" />}
               </button>
               {showDone && (
-                <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                <div className="mt-3 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {donePatients.map((patient) => (
                     <PatientCard
                       key={patient.id}
