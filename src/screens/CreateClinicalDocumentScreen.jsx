@@ -29,7 +29,7 @@ import { formatDate } from '../utils/formatDate'
 
 const AUDIO_UPLOAD_EXTENSIONS = ['mp3', 'm4a', 'ogg', 'wav', 'webm']
 const AUDIO_UPLOAD_MAX_BYTES = 25 * 1024 * 1024
-const TEXT_UPLOAD_EXTENSIONS = ['txt', 'pdf', 'docx', 'doc']
+const TEXT_UPLOAD_EXTENSIONS = ['txt', 'pdf', 'docx', 'doc', 'jpg', 'jpeg', 'png', 'webp']
 const TEXT_UPLOAD_MAX_BYTES = 10 * 1024 * 1024
 
 const DOC_META = {
@@ -302,33 +302,41 @@ export default function CreateClinicalDocumentScreen() {
     setIsGenerating(true)
 
     // Extract text from selected patient files (async, happens before generation)
+    // Uses extension from filePath (UUID path, always correct) — NOT fileName (Hebrew name breaks ext check)
     const selectedFiles = meta.usesPriorDocs
       ? priorDocs.filter((d) => selectedDocIds.includes(d.id) && d._kind === 'file')
       : []
     const fileTexts = {}
+    const scannedFiles = []  // files that are scanned PDFs with no text layer
     for (const f of selectedFiles) {
-      // Use extension from filePath (the UUID storage path, always correct)
-      // NOT from fileName (original Hebrew name like "אליהו כהן 26.5.25" — ".25" is not a valid ext)
       const pathExt = f.filePath.split('.').pop()?.toLowerCase()
-      if (['jpg', 'jpeg', 'png', 'webp'].includes(pathExt)) {
-        console.warn('kai: skipping image file for text extraction (not supported):', f.fileName)
-        continue
-      }
       try {
         const blob = await getPatientFileBlob(f.filePath, f.fileName)
         const formData = new FormData()
         formData.append('file', blob, `document.${pathExt}`)
         const { text } = await apiUpload('/extract-text', formData)
         if (text) fileTexts[f.id] = text
+        else scannedFiles.push(f.fileName)
       } catch (err) {
-        console.warn('kai: failed to extract text from patient file', f.fileName, err)
+        // Check if the error message indicates a scanned PDF
+        if (err.message?.includes('סריקה') || err.message?.includes('scanned')) {
+          scannedFiles.push(f.fileName)
+        }
+        console.warn('kai: failed to extract text from patient file', f.fileName, err.message)
       }
     }
 
-    // Build combined text early so we can bail before hitting the server if empty
+    // Build combined text — may be empty if all files are scanned and no manual notes
     const combinedSourceText = buildCombinedSourceText(fileTexts)
     if (!combinedSourceText.trim()) {
-      setFormError('לא ניתן לחלץ טקסט מהמסמכים שנבחרו. נסי להוסיף תיאור בשדה למטה, או לבטל בחירה מקבצים שאינם PDF.')
+      if (scannedFiles.length > 0) {
+        setFormError(
+          'הקבצים נראים כסריקות ואין אפשרות לקרוא אותם אוטומטית. ' +
+          'הוסיפי תיאור קצר של תוכן הסדרה בשדה "פרטי הסדרה" למטה — מלאכית תיצור טיוטה על בסיס תיאורך.'
+        )
+      } else {
+        setFormError('נא לבחור לפחות מסמך קודם אחד או להזין תיאור/הקלטה')
+      }
       setIsGenerating(false)
       return
     }
@@ -449,7 +457,7 @@ export default function CreateClinicalDocumentScreen() {
     setUploadedFileName(null)
     const ext = file.name.split('.').pop()?.toLowerCase()
     if (!TEXT_UPLOAD_EXTENSIONS.includes(ext)) {
-      setFileExtractError('סוג קובץ לא נתמך. יש להעלות קובץ txt, pdf או docx.')
+      setFileExtractError('סוג קובץ לא נתמך. יש להעלות PDF, תמונה (JPG/PNG) או קובץ txt/docx.')
       return
     }
     if (file.size > TEXT_UPLOAD_MAX_BYTES) {
