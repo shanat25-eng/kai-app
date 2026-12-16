@@ -172,6 +172,22 @@ export default function CreateClinicalDocumentScreen() {
         setPriorDocs(merged)
         setSelectedDocIds(merged.map((d) => d.id))
 
+        // Restore form state saved before a session-expiry logout
+        try {
+          const raw = localStorage.getItem(`kai_pending_${selectedPatientId}`)
+          if (raw) {
+            const saved = JSON.parse(raw)
+            if (Date.now() - saved.savedAt < 24 * 60 * 60 * 1000) {
+              if (Array.isArray(saved.selectedDocIds)) setSelectedDocIds(saved.selectedDocIds)
+              if (saved.notesText)        setNotesText(saved.notesText)
+              if (saved.seriesAudience)   setSeriesAudience(saved.seriesAudience)
+              if (saved.audienceOtherText) setAudienceOtherText(saved.audienceOtherText)
+              if (saved.checkedPoints)    setCheckedPoints(saved.checkedPoints)
+            }
+            localStorage.removeItem(`kai_pending_${selectedPatientId}`)
+          }
+        } catch {}
+
         // Auto-mode: immediately generate from existing docs
         if (isAutoMode && !cancelled) {
           const assessments = docs.filter((d) => d.documentType === DOCUMENT_TYPE.INITIAL_ASSESSMENT)
@@ -369,7 +385,18 @@ export default function CreateClinicalDocumentScreen() {
       setStep('draft')
     } catch (err) {
       console.error('kai: generateClinicalDocument failed:', err.message, err)
-      setFormError(`שגיאה ביצירת הטיוטה: ${err.message}`)
+      if (err.status === 401) {
+        // Session expired and refresh failed — save form state so it survives re-login
+        try {
+          localStorage.setItem(
+            `kai_pending_${selectedPatientId}`,
+            JSON.stringify({ selectedDocIds, notesText, seriesAudience, audienceOtherText, checkedPoints, savedAt: Date.now() }),
+          )
+        } catch {}
+        setFormError('You were logged out, everything is saved. Login again to continue.')
+      } else {
+        setFormError(`שגיאה ביצירת הטיוטה: ${err.message}`)
+      }
     } finally {
       setIsGenerating(false)
     }

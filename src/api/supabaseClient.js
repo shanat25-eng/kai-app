@@ -20,4 +20,9 @@ if (!supabaseUrl || !supabaseAnonKey) {
   throw new Error('Missing Supabase env vars — see page for instructions')
 }
 
-export const supabase = createClient(supabaseUrl, supabaseAnonKey)
+// JWT expiry (access token lifetime) is set in Supabase dashboard → Authentication → JWT expiry.
+// Set to 28800 (8 hours) to reduce mid-session logouts.
+// Refresh tokens are long-lived (7 days); autoRefreshToken keeps the session alive automatically.
+export const supabase = createClient(supabaseUrl, supabaseAnonKey, {
+  auth: { autoRefreshToken: true, persistSession: true, detectSessionInUrl: true },
+})
