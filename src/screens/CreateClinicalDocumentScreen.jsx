@@ -307,15 +307,30 @@ export default function CreateClinicalDocumentScreen() {
       : []
     const fileTexts = {}
     for (const f of selectedFiles) {
+      // Use extension from filePath (the UUID storage path, always correct)
+      // NOT from fileName (original Hebrew name like "אליהו כהן 26.5.25" — ".25" is not a valid ext)
+      const pathExt = f.filePath.split('.').pop()?.toLowerCase()
+      if (['jpg', 'jpeg', 'png', 'webp'].includes(pathExt)) {
+        console.warn('kai: skipping image file for text extraction (not supported):', f.fileName)
+        continue
+      }
       try {
         const blob = await getPatientFileBlob(f.filePath, f.fileName)
         const formData = new FormData()
-        formData.append('file', blob, f.fileName)
+        formData.append('file', blob, `document.${pathExt}`)
         const { text } = await apiUpload('/extract-text', formData)
         if (text) fileTexts[f.id] = text
       } catch (err) {
         console.warn('kai: failed to extract text from patient file', f.fileName, err)
       }
+    }
+
+    // Build combined text early so we can bail before hitting the server if empty
+    const combinedSourceText = buildCombinedSourceText(fileTexts)
+    if (!combinedSourceText.trim()) {
+      setFormError('לא ניתן לחלץ טקסט מהמסמכים שנבחרו. נסי להוסיף תיאור בשדה למטה, או לבטל בחירה מקבצים שאינם PDF.')
+      setIsGenerating(false)
+      return
     }
 
     // Build source summary for draft footer
@@ -340,7 +355,7 @@ export default function CreateClinicalDocumentScreen() {
       }
       const result = await generateClinicalDocument({
         documentType: docType,
-        sourceText: buildCombinedSourceText(fileTexts),
+        sourceText: combinedSourceText,
         patientContext: Object.keys(ctx).length > 0 ? ctx : undefined,
       })
       setDraft(result)
