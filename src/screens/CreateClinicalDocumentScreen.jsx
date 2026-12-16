@@ -19,6 +19,7 @@ import { useAuth } from '../context/AuthContext'
 import { useAppView } from '../context/AppViewContext'
 import { getPatient } from '../api/patients'
 import { createDocument, listDocumentsByPatient } from '../api/documents'
+import { listPatientFiles, getPatientFileBlob } from '../api/patientFiles'
 import { generateClinicalDocument } from '../api/documentGeneration'
 import { apiUpload } from '../api/client'
 import { DOCUMENT_TYPE, DOCUMENT_TYPE_CONFIG } from '../constants/documentType'
@@ -145,16 +146,30 @@ export default function CreateClinicalDocumentScreen() {
       setAutoMissingData(false)
       try {
         // Auto-mode always needs docs regardless of meta.usesPriorDocs
-        const [p, docs] = await Promise.all([
+        const [p, docs, files] = await Promise.all([
           getPatient(selectedPatientId),
           (meta.usesPriorDocs || isAutoMode)
             ? listDocumentsByPatient(selectedPatientId)
             : Promise.resolve([]),
+          meta.usesPriorDocs
+            ? listPatientFiles(selectedPatientId)
+            : Promise.resolve([]),
         ])
         if (cancelled) return
+
+        // Merge clinical docs + patient-uploaded files into one list
+        const fileEntries = files.map((f) => ({
+          ...f,
+          _kind: 'file',
+          createdAt: f.uploadedAt,
+          documentType: '_file',
+        }))
+        const merged = [...docs, ...fileEntries]
+        console.log(`kai: prior docs loaded for patient ${selectedPatientId} — ${docs.length} clinical docs, ${files.length} uploaded files`)
+
         setPatient(p)
-        setPriorDocs(docs)
-        setSelectedDocIds(docs.map((d) => d.id))
+        setPriorDocs(merged)
+        setSelectedDocIds(merged.map((d) => d.id))
 
         // Auto-mode: immediately generate from existing docs
         if (isAutoMode && !cancelled) {
@@ -224,13 +239,18 @@ export default function CreateClinicalDocumentScreen() {
     setFormError(null)
   }
 
-  function buildCombinedSourceText() {
+  function buildCombinedSourceText(fileTexts = {}) {
     const parts = []
     if (meta.usesPriorDocs && selectedDocIds.length > 0) {
       const chosen = priorDocs.filter((d) => selectedDocIds.includes(d.id))
       for (const d of chosen) {
-        const typeLabel = DOCUMENT_TYPE_CONFIG[d.documentType]?.label ?? d.documentType
-        parts.push(`--- ${typeLabel} (${formatDate(d.createdAt)}) ---\n${d.finalText || d.generatedText || ''}`)
+        if (d._kind === 'file') {
+          const text = fileTexts[d.id]
+          if (text) parts.push(`--- קובץ: ${d.fileName} ---\n${text}`)
+        } else {
+          const typeLabel = DOCUMENT_TYPE_CONFIG[d.documentType]?.label ?? d.documentType
+          parts.push(`--- ${typeLabel} (${formatDate(d.createdAt)}) ---\n${d.finalText || d.generatedText || ''}`)
+        }
       }
     }
     if (notesText.trim()) {
@@ -241,7 +261,10 @@ export default function CreateClinicalDocumentScreen() {
 
   function validate() {
     const combined = buildCombinedSourceText()
-    if (!combined.trim()) {
+    // A selected patient file has no pre-extracted text yet — that happens at generate time.
+    // So treat any selected file as "has content" for validation purposes.
+    const hasSelectedFile = selectedDocIds.some((id) => priorDocs.find((d) => d.id === id)?._kind === 'file')
+    if (!combined.trim() && !hasSelectedFile && !notesText.trim()) {
       setFormError(
         meta.usesPriorDocs
           ? 'נא לבחור לפחות מסמך קודם אחד או להזין תיאור/הקלטה'
@@ -277,13 +300,33 @@ export default function CreateClinicalDocumentScreen() {
   async function handleGenerate() {
     if (!validate()) return
     setIsGenerating(true)
+
+    // Extract text from selected patient files (async, happens before generation)
+    const selectedFiles = meta.usesPriorDocs
+      ? priorDocs.filter((d) => selectedDocIds.includes(d.id) && d._kind === 'file')
+      : []
+    const fileTexts = {}
+    for (const f of selectedFiles) {
+      try {
+        const blob = await getPatientFileBlob(f.filePath, f.fileName)
+        const formData = new FormData()
+        formData.append('file', blob, f.fileName)
+        const { text } = await apiUpload('/extract-text', formData)
+        if (text) fileTexts[f.id] = text
+      } catch (err) {
+        console.warn('kai: failed to extract text from patient file', f.fileName, err)
+      }
+    }
+
     // Build source summary for draft footer
     const usedDocs = meta.usesPriorDocs ? priorDocs.filter((d) => selectedDocIds.includes(d.id)) : []
     const srcParts = []
     const asmts = usedDocs.filter((d) => d.documentType === DOCUMENT_TYPE.INITIAL_ASSESSMENT)
     const sess = usedDocs.filter((d) => d.documentType === DOCUMENT_TYPE.SESSION_SUMMARY)
+    const uploadedFiles = usedDocs.filter((d) => d._kind === 'file')
     if (asmts.length > 0) srcParts.push('אבחון ראשוני')
     if (sess.length > 0) srcParts.push(`${sess.length} סיכומי מפגשים`)
+    if (uploadedFiles.length > 0) srcParts.push(`${uploadedFiles.length} קבצים`)
     if (notesText.trim()) srcParts.push('הערות קלינאית')
     setSourceSummary({
       text: srcParts.length > 0 ? `מבוסס על: ${srcParts.join(' + ')}` : 'מבוסס על הערות ידניות',
@@ -297,7 +340,7 @@ export default function CreateClinicalDocumentScreen() {
       }
       const result = await generateClinicalDocument({
         documentType: docType,
-        sourceText: buildCombinedSourceText(),
+        sourceText: buildCombinedSourceText(fileTexts),
         patientContext: Object.keys(ctx).length > 0 ? ctx : undefined,
       })
       setDraft(result)
@@ -595,7 +638,10 @@ export default function CreateClinicalDocumentScreen() {
                     <div className="max-h-56 space-y-1.5 overflow-y-auto">
                       {priorDocs.map((d) => {
                         const checked = selectedDocIds.includes(d.id)
-                        const label = DOCUMENT_TYPE_CONFIG[d.documentType]?.label ?? d.documentType
+                        const isFile = d._kind === 'file'
+                        const label = isFile
+                          ? d.fileName
+                          : (DOCUMENT_TYPE_CONFIG[d.documentType]?.label ?? d.documentType)
                         return (
                           <label
                             key={d.id}
@@ -612,11 +658,14 @@ export default function CreateClinicalDocumentScreen() {
                                 onChange={() => togglePriorDoc(d.id)}
                                 className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
                               />
-                              <FileText className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                              {isFile
+                                ? <Upload className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                                : <FileText className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+                              }
                               <span className="font-medium text-slate-800">{label}</span>
                               <span className="text-slate-400">{formatDate(d.createdAt)}</span>
                             </span>
-                            <StatusBadge status={d.status} />
+                            {!isFile && <StatusBadge status={d.status} />}
                           </label>
                         )
                       })}

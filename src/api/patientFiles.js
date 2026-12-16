@@ -91,6 +91,18 @@ export async function uploadPatientFile(patientId, displayCode, clinicianId, fil
   return toApp(row)
 }
 
+/**
+ * Downloads a patient file from storage and returns it as a Blob.
+ * Used to extract text from selected prior documents at generation time.
+ */
+export async function getPatientFileBlob(filePath, fileName) {
+  const { data, error } = await supabase.storage.from('patient-files').createSignedUrl(filePath, 60)
+  if (error || !data?.signedUrl) throw new Error(`לא ניתן לקבל גישה לקובץ: ${fileName}`)
+  const response = await fetch(data.signedUrl)
+  if (!response.ok) throw new Error(`הורדת הקובץ נכשלה: ${fileName}`)
+  return response.blob()
+}
+
 /** Deletes both the storage object and the metadata row. */
 export async function deletePatientFile(fileRecord, clinicianId) {
   await supabase.storage.from('patient-files').remove([fileRecord.filePath])
