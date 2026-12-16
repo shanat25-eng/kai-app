@@ -59,9 +59,8 @@ export async function uploadPatientFile(patientId, displayCode, clinicianId, fil
   if (!ALLOWED_MIME_TYPES.includes(file.type)) throw new Error('סוג קובץ לא נתמך')
   if (file.size > MAX_FILE_BYTES) throw new Error('הקובץ גדול מדי (מקסימום 10MB)')
 
-  const ext = file.name.split('.').pop()
-  const safeName = file.name.replace(/[^a-zA-Z0-9._֐-׿-]/g, '_')
-  const storagePath = `${clinicianId}/${displayCode}/${Date.now()}_${safeName}`
+  const ext = file.name.split('.').pop().toLowerCase()
+  const storagePath = `${clinicianId}/${patientId}/${crypto.randomUUID()}.${ext}`
 
   const { error: uploadErr } = await supabase.storage
     .from('patient-files')

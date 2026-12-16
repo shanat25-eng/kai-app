@@ -126,8 +126,8 @@ export async function getConsentStatus(patientId) {
  * @param {File} file
  */
 export async function uploadConsentFile(patientId, patientDisplayCode, clinicianId, file) {
-  const ext = file.name.split('.').pop()
-  const storagePath = `${clinicianId}/${patientDisplayCode}/consent_${Date.now()}.${ext}`
+  const ext = file.name.split('.').pop().toLowerCase()
+  const storagePath = `${clinicianId}/${patientId}/consent_${crypto.randomUUID()}.${ext}`
 
   const { error: uploadErr } = await supabase.storage
     .from('consent-files')
