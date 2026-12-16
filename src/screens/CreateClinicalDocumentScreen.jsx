@@ -57,9 +57,9 @@ const DOC_META = {
     subtitle:
       'בחרי את המסמכים הקודמים של המטופל/ת שמהם ייבנה סיכום הסדרה. ציייני בשדה למטה את מספר המפגשים בסדרה והתדירות — מלאכית לא תמציא מספר.',
     usesPriorDocs: true,
-    notesLabel: 'פרטי הסדרה (מספר מפגשים, תדירות, הדרכת הורים)',
+    notesLabel: 'כתבי כאן ב-2 משפטים מה היה בטיפול',
     notesPlaceholder:
-      'לדוגמה: מספר מפגשים בסדרה: ___ | תדירות: אחת לשבוע | הדרכת הורים: כן/לא',
+      'לדוגמה: 12 מפגשים, שיפור בשפה, להמשיך פעם בשבוע',
     checklistTitle: 'מה כדאי לכלול בסיכום סדרה',
     checklist: [
       { key: 'scope', label: 'מספר מפגשים בסדרה ותדירות' },
@@ -120,6 +120,7 @@ export default function CreateClinicalDocumentScreen() {
 
   const [seriesAudience, setSeriesAudience] = useState('continuation')
   const [audienceOtherText, setAudienceOtherText] = useState('')
+  const [scanHint, setScanHint] = useState(false) // true when files were scanned PDFs with no text layer
 
   const [isRecording, setIsRecording] = useState(false)
   const [isTranscribing, setIsTranscribing] = useState(false)
@@ -330,10 +331,8 @@ export default function CreateClinicalDocumentScreen() {
     const combinedSourceText = buildCombinedSourceText(fileTexts)
     if (!combinedSourceText.trim()) {
       if (scannedFiles.length > 0) {
-        setFormError(
-          'הקבצים נראים כסריקות ואין אפשרות לקרוא אותם אוטומטית. ' +
-          'הוסיפי תיאור קצר של תוכן הסדרה בשדה "פרטי הסדרה" למטה — מלאכית תיצור טיוטה על בסיס תיאורך.'
-        )
+        setScanHint(true)   // show amber inline hint, not a scary red error
+        setFormError(null)
       } else {
         setFormError('נא לבחור לפחות מסמך קודם אחד או להזין תיאור/הקלטה')
       }
@@ -751,6 +750,17 @@ export default function CreateClinicalDocumentScreen() {
               </div>
 
               <div>
+                {/* Scanned-files hint — shown instead of red error when PDFs have no text layer */}
+                {scanHint && !notesText.trim() && (
+                  <div className="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3">
+                    <p className="text-sm font-semibold text-amber-800">
+                      המסמכים שבחרת הם סריקות — אני עדיין לא קוראת סריקות אוטומטית.
+                    </p>
+                    <p className="mt-1 text-sm text-amber-700">
+                      ↓ כתבי משפט אחד כאן ואני אצור טיוטה
+                    </p>
+                  </div>
+                )}
                 <label htmlFor="docNotes" className="mb-1 block text-sm font-medium text-slate-700">
                   {meta.notesLabel}
                 </label>
@@ -761,12 +771,15 @@ export default function CreateClinicalDocumentScreen() {
                   onChange={(e) => {
                     setNotesText(e.target.value)
                     setFormError(null)
+                    if (e.target.value.trim()) setScanHint(false)
                   }}
                   placeholder={meta.notesPlaceholder}
                   className={`w-full resize-y rounded-lg border px-3 py-2 text-sm focus:outline-none focus:ring-1 ${
                     formError
                       ? 'border-red-400 focus:border-red-500 focus:ring-red-500'
-                      : 'border-slate-300 focus:border-brand-500 focus:ring-brand-500'
+                      : (scanHint && !notesText.trim())
+                        ? 'border-amber-400 focus:border-amber-500 focus:ring-amber-500'
+                        : 'border-slate-300 focus:border-brand-500 focus:ring-brand-500'
                   }`}
                 />
                 {formError && (
@@ -783,7 +796,7 @@ export default function CreateClinicalDocumentScreen() {
                     className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-60"
                   >
                     <FileText className="h-3.5 w-3.5" />
-                    {isExtractingFile ? 'מחלצת טקסט…' : 'העלאת קובץ טקסט (.docx / .pdf / .txt)'}
+                    {isExtractingFile ? 'מחלצת טקסט…' : 'העלאת קובץ (PDF / תמונה / docx)'}
                   </button>
                   {uploadedFileName && (
                     <span className="text-xs text-success-700">✓ {uploadedFileName}</span>
@@ -804,17 +817,32 @@ export default function CreateClinicalDocumentScreen() {
                 />
               </div>
 
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={handleGenerate}
-                  disabled={isGenerating || isAudioBusy}
-                  className="flex items-center gap-2 rounded-lg bg-brand-600 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-brand-700 disabled:opacity-60"
-                >
-                  <Sparkles className="h-4 w-4" />
-                  {isGenerating ? 'מייצרת טיוטה…' : 'צור/י טיוטת מסמך'}
-                </button>
-              </div>
+              {(() => {
+                const needsDescription = scanHint && !notesText.trim()
+                const buttonDisabled = isGenerating || isAudioBusy || needsDescription
+                const buttonLabel = isGenerating
+                  ? 'מייצרת טיוטה…'
+                  : needsDescription
+                    ? 'כתבי תיאור קצר כדי להמשיך ↑'
+                    : 'צור/י טיוטת מסמך'
+                return (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={handleGenerate}
+                      disabled={buttonDisabled}
+                      className={`flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-medium text-white transition-colors disabled:opacity-70 ${
+                        needsDescription
+                          ? 'bg-amber-500 cursor-not-allowed'
+                          : 'bg-brand-600 hover:bg-brand-700'
+                      }`}
+                    >
+                      <Sparkles className="h-4 w-4" />
+                      {buttonLabel}
+                    </button>
+                  </div>
+                )
+              })()}
             </div>
 
             <aside className="rounded-xl border border-brand-200 bg-brand-50/50 p-4">
