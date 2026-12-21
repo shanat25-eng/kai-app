@@ -1,11 +1,6 @@
 import { Router } from 'express'
-import { createRequire } from 'module'
 import multer from 'multer'
-import mammoth from 'mammoth'
 
-// pdf-parse הוא CJS — לא עובד עם import ישיר ב-ESM
-const require = createRequire(import.meta.url)
-const pdfParse = require('pdf-parse')
 
 const router = Router()
 
@@ -14,6 +9,27 @@ const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
 })
+
+// Lazy-loaded so a load-time failure in a heavy dependency can never crash the whole function
+// (that produced FUNCTION_INVOCATION_FAILED for every file type, even .txt).
+// pdf-parse v2 exposes a PDFParse class (no callable default export like v1).
+async function extractPdfText(buffer) {
+  const { PDFParse } = await import('pdf-parse')
+  const parser = new PDFParse({ data: new Uint8Array(buffer) })
+  try {
+    const result = await parser.getText()
+    return (result.text ?? '').replace(/^-- \d+ of \d+ --$/gm, '')
+  } finally {
+    await parser.destroy().catch(() => {})
+  }
+}
+
+async function extractDocxText(buffer) {
+  const mod = await import('mammoth')
+  const mammoth = mod.default ?? mod
+  const result = await mammoth.extractRawText({ buffer })
+  return result.value ?? ''
+}
 
 const SUPPORTED_EXTENSIONS = ['txt', 'pdf', 'docx', 'doc', 'jpg', 'jpeg', 'png', 'webp']
 const IMAGE_EXTENSIONS  = new Set(['jpg', 'jpeg', 'png', 'webp'])
@@ -70,8 +86,12 @@ router.post('/', upload.single('file'), async (req, res) => {
     if (ext === 'txt') {
       text = buffer.toString('utf-8')
     } else if (ext === 'pdf') {
-      const data = await pdfParse(buffer)
-      text = data.text
+      try {
+        text = await extractPdfText(buffer)
+      } catch (pdfErr) {
+        console.error('kai: pdf extraction failed', pdfErr)
+        return res.status(422).json({ error: `לא הצלחתי לקרוא את ה-PDF (${pdfErr.message}). ייתכן שהקובץ פגום או מוגן בסיסמה.` })
+      }
       if (!text?.trim()) {
         return res.status(422).json({
           error: 'הקובץ הוא כנראה סריקה — אין שכבת טקסט ב-PDF. נסי להעלות תמונה (JPG/PNG) במקום, או הוסיפי תיאור ידני.',
@@ -79,8 +99,15 @@ router.post('/', upload.single('file'), async (req, res) => {
         })
       }
     } else if (ext === 'docx' || ext === 'doc') {
-      const result = await mammoth.extractRawText({ buffer })
-      text = result.value
+      try {
+        text = await extractDocxText(buffer)
+      } catch (mammothErr) {
+        console.error('kai-server: mammoth failed', mammothErr)
+        return res.status(422).json({
+          error: 'לא הצלחתי לקרוא את קובץ ה-Word. נסי להעתיק-הדביק את הטקסט ישירות בשדה למטה.',
+          scanned: true,
+        })
+      }
     } else if (IMAGE_EXTENSIONS.has(ext)) {
       if (!apiKey) {
         return res.status(503).json({ error: 'OCR לתמונות אינו מוגדר עדיין (חסר OPENAI_API_KEY)' })

@@ -392,6 +392,7 @@ export default function CreateClinicalDocumentScreen() {
       : []
     const fileTexts = {}
     const scannedFiles = []  // files that are scanned PDFs with no text layer
+    const failedFiles = []   // { name, reason } — extraction crashed/errored; must be shown to the user
     for (const f of selectedFiles) {
       const pathExt = f.filePath.split('.').pop()?.toLowerCase()
       try {
@@ -405,8 +406,10 @@ export default function CreateClinicalDocumentScreen() {
         // Check if the error message indicates a scanned PDF
         if (err.message?.includes('סריקה') || err.message?.includes('scanned')) {
           scannedFiles.push(f.fileName)
+        } else {
+          failedFiles.push({ name: f.fileName, reason: err.message })
         }
-        console.warn('kai: failed to extract text from patient file', f.fileName, err.message)
+        console.error('kai: failed to extract text from patient file', f.fileName, err.message)
       }
     }
 
@@ -428,7 +431,12 @@ export default function CreateClinicalDocumentScreen() {
     const combinedSourceText = buildCombinedSourceText(fileTexts, allSessionNotes)
     console.log(`kai: sourceText built — ${combinedSourceText.length} chars, sessionNotes=${allSessionNotes.length} chars (${sessionNotesCount} entries)`)
     if (!combinedSourceText.trim()) {
-      if (scannedFiles.length > 0) {
+      if (failedFiles.length > 0) {
+        setFormError(
+          `לא הצלחנו לקרוא את הקבצים שנבחרו, ולכן לא נוצרה טיוטה:\n` +
+          failedFiles.map((x) => `• ${x.name}: ${x.reason}`).join('\n'),
+        )
+      } else if (scannedFiles.length > 0) {
         setScanHint(true)   // show amber inline hint, not a scary red error
         setFormError(null)
       } else {
@@ -449,7 +457,11 @@ export default function CreateClinicalDocumentScreen() {
     if (uploadedFiles.length > 0) srcParts.push(`${uploadedFiles.length} קבצים`)
     if (notesText.trim()) srcParts.push('הערות קלינאית')
     setSourceSummary({
-      text: srcParts.length > 0 ? `מבוסס על: ${srcParts.join(' + ')}` : 'מבוסס על הערות ידניות',
+      text:
+        (srcParts.length > 0 ? `מבוסס על: ${srcParts.join(' + ')}` : 'מבוסס על הערות ידניות') +
+        (failedFiles.length + scannedFiles.length > 0
+          ? ` · ⚠ לא נקראו ולא נכללו: ${[...failedFiles.map((x) => x.name), ...scannedFiles].join(', ')}`
+          : ''),
       isLowData: usedDocs.length + (notesText.trim() ? 1 : 0) <= 1,
     })
     try {
@@ -900,7 +912,7 @@ export default function CreateClinicalDocumentScreen() {
                   }`}
                 />
                 {formError && (
-                  <p className="mt-1 flex items-start gap-1 text-xs text-red-600">
+                  <p className="mt-1 flex items-start gap-1 whitespace-pre-line text-xs text-red-600">
                     <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                     {formError}
                   </p>
