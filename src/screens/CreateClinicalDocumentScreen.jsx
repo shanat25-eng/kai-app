@@ -459,7 +459,7 @@ export default function CreateClinicalDocumentScreen() {
       text:
         (srcParts.length > 0 ? `מבוסס על: ${srcParts.join(' + ')}` : 'מבוסס על הערות ידניות') +
         (failedFiles.length + scannedFiles.length > 0
-          ? ` · ⚠ לא נקראו ולא נכללו: ${[...failedFiles.map((x) => x.name), ...scannedFiles].join(', ')}`
+          ? ` · ⚠ לא נקראו ולא נכללו: ${[...failedFiles.map((x) => `${x.name} (${x.reason})`), ...scannedFiles.map((n) => `${n} (סריקה ללא טקסט)`)].join('; ')}`
           : ''),
       isLowData: usedDocs.length + (notesText.trim() ? 1 : 0) <= 1,
     })

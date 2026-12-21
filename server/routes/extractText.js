@@ -31,6 +31,27 @@ async function extractDocxText(buffer) {
   return result.value ?? ''
 }
 
+// OCR for scanned PDFs (no text layer): render pages to PNG, then OCR each page with the image OCR.
+const OCR_MAX_PAGES = 8
+async function extractPdfOcr(buffer, apiKey) {
+  const { PDFParse } = await import('pdf-parse')
+  const parser = new PDFParse({ data: new Uint8Array(buffer) })
+  try {
+    const shots = await parser.getScreenshot({ scale: 2, first: OCR_MAX_PAGES })
+    const pages = shots.pages.slice(0, OCR_MAX_PAGES)
+    const texts = await Promise.all(
+      pages.map(async (p) => {
+        const t = (await extractImageOcr(Buffer.from(p.data), 'png', apiKey)).trim()
+        return t === 'NO_TEXT' ? '' : t
+      }),
+    )
+    const out = texts.filter(Boolean).join('\n\n')
+    return shots.total > OCR_MAX_PAGES ? `${out}\n\n[נקראו ${OCR_MAX_PAGES} העמודים הראשונים מתוך ${shots.total}]` : out
+  } finally {
+    await parser.destroy().catch(() => {})
+  }
+}
+
 const SUPPORTED_EXTENSIONS = ['txt', 'pdf', 'docx', 'doc', 'jpg', 'jpeg', 'png', 'webp']
 const IMAGE_EXTENSIONS  = new Set(['jpg', 'jpeg', 'png', 'webp'])
 const IMAGE_MIME = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' }
@@ -51,7 +72,7 @@ async function extractImageOcr(buffer, ext, apiKey) {
         role: 'user',
         content: [
           { type: 'image_url', image_url: { url: dataUrl, detail: 'high' } },
-          { type: 'text', text: 'חלצי את כל הטקסט המופיע בתמונה בדיוק כפי שכתוב, כולל עברית ואנגלית. אל תוסיפי הסברים — רק הטקסט עצמו.' },
+          { type: 'text', text: 'חלצי את כל הטקסט המופיע בתמונה בדיוק כפי שכתוב, כולל עברית ואנגלית. אל תוסיפי הסברים — רק הטקסט עצמו. אם אין בתמונה טקסט קריא, החזירי בדיוק: NO_TEXT' },
         ],
       }],
     }),
@@ -92,6 +113,20 @@ router.post('/', upload.single('file'), async (req, res) => {
         console.error('kai: pdf extraction failed', pdfErr)
         return res.status(422).json({ error: `לא הצלחתי לקרוא את ה-PDF (${pdfErr.message}). ייתכן שהקובץ פגום או מוגן בסיסמה.` })
       }
+      if ((text?.trim().length ?? 0) < 30) {
+        // No usable text layer → scanned PDF → OCR it
+        if (!apiKey) {
+          return res.status(503).json({ error: 'הקובץ הוא סריקה ו-OCR אינו מוגדר (חסר OPENAI_API_KEY)', scanned: true })
+        }
+        try {
+          const ocrText = await extractPdfOcr(buffer, apiKey)
+          if (ocrText.length > (text?.trim().length ?? 0)) text = ocrText
+          console.log(`kai: scanned PDF OCR'd — ${text.length} chars`)
+        } catch (ocrErr) {
+          console.error('kai: pdf OCR failed', ocrErr)
+          return res.status(422).json({ error: `הקובץ הוא סריקה וה-OCR נכשל: ${ocrErr.message}` })
+        }
+      }
       if (!text?.trim()) {
         return res.status(422).json({
           error: 'הקובץ הוא כנראה סריקה — אין שכבת טקסט ב-PDF. נסי להעלות תמונה (JPG/PNG) במקום, או הוסיפי תיאור ידני.',
@@ -113,6 +148,7 @@ router.post('/', upload.single('file'), async (req, res) => {
         return res.status(503).json({ error: 'OCR לתמונות אינו מוגדר עדיין (חסר OPENAI_API_KEY)' })
       }
       text = await extractImageOcr(buffer, ext, apiKey)
+      if (text.trim() === 'NO_TEXT') text = ''
     }
 
     const trimmed = text?.trim()
