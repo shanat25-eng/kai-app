@@ -22,6 +22,7 @@ import { useAuth } from '../context/AuthContext'
 import { useAppView } from '../context/AppViewContext'
 import { getPatient } from '../api/patients'
 import { listDocumentsByPatient } from '../api/documents'
+import { listSessionsByPatient } from '../api/sessions'
 import { listPatientFiles } from '../api/patientFiles'
 import { gatherPatientSources, fitSourcesToBudget, formatSources } from '../api/patientSources'
 import {
@@ -39,6 +40,7 @@ import { diffAuthorship } from '../utils/textDiff'
 import { formatDate } from '../utils/formatDate'
 import { downloadDocumentAsWord, printDocumentAsPdf } from '../utils/exportDocument'
 import { getLocalPatientDetails } from '../utils/localPatientName'
+import PatientHeaderDetails from '../components/documents/PatientHeaderDetails'
 
 // מסך עריכה + אישור סופי למסמך — שלב 6.
 //
@@ -60,6 +62,7 @@ export default function DocumentEditScreen() {
   const { selectedPatientId, selectedDocumentId, backToPatientWorkspace } = useAppView()
 
   const [patient, setPatient] = useState(null)
+  const [headerOverrides, setHeaderOverrides] = useState({}) // details approved from documents; this report only, never sent to the cloud
   // שם "currentDocument" ולא "document" בכוונה — "document" מסתיר את window.document.
   const [currentDocument, setCurrentDocument] = useState(null)
   const [step, setStep] = useState('loading') // 'loading' | 'ready' | 'error'
@@ -365,11 +368,36 @@ export default function DocumentEditScreen() {
     }
   }
 
+  // "from – to" across this patient's sessions and earlier reports (not the current one)
+  async function computeTreatmentPeriod() {
+    try {
+      const patientId = currentDocument?.patientId
+      if (!patientId) return null
+      const [sessions, docs] = await Promise.all([listSessionsByPatient(patientId), listDocumentsByPatient(patientId)])
+      const dates = [
+        ...sessions.map((s) => s.sessionDate ?? s.createdAt),
+        ...docs.filter((d) => d.id !== currentDocument.id).map((d) => d.createdAt),
+      ]
+        .map((x) => new Date(x))
+        .filter((d) => !Number.isNaN(d.getTime()))
+        .sort((a, b) => a - b)
+      if (dates.length === 0) return null
+      const from = formatDate(dates[0])
+      const to = formatDate(dates[dates.length - 1])
+      return from === to ? from : `${from} – ${to}`
+    } catch (err) {
+      console.error('kai: could not compute treatment period', err)
+      return null
+    }
+  }
+
   async function handleDownloadWord() {
-    const localDetails = await getLocalPatientDetails(patient?.displayCode)
+    const localDetails = { ...(await getLocalPatientDetails(patient?.displayCode)), ...headerOverrides }
+    const treatmentPeriod = await computeTreatmentPeriod()
     downloadDocumentAsWord({
       doc: currentDocument,
       patient,
+      treatmentPeriod,
       ...clinicianExportFields(),
       localPatientName: localDetails.name,
       localDetails,
@@ -380,10 +408,12 @@ export default function DocumentEditScreen() {
 
   async function handlePrintPdf() {
     try {
-      const localDetails = await getLocalPatientDetails(patient?.displayCode)
+      const localDetails = { ...(await getLocalPatientDetails(patient?.displayCode)), ...headerOverrides }
+      const treatmentPeriod = await computeTreatmentPeriod()
       printDocumentAsPdf({
         doc: currentDocument,
         patient,
+        treatmentPeriod,
         ...clinicianExportFields(),
         localPatientName: localDetails.name,
         localDetails,
@@ -493,6 +523,13 @@ export default function DocumentEditScreen() {
           </span>
         )}
       </div>
+
+      <PatientHeaderDetails
+        patient={patient}
+        documentId={currentDocument.id}
+        overrides={headerOverrides}
+        onOverridesChange={setHeaderOverrides}
+      />
 
       {locked && (
         <section

@@ -25,7 +25,7 @@ function calcAgeForExport(birthDateDDMMYYYY) {
   return `${years} שנים ו-${months} חודשים`
 }
 
-function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinicianTitle, clinicianClinic, clinicianAddress, clinicianPhone, clinicianLogo, localPatientName, localDetails }) {
+function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinicianTitle, clinicianClinic, clinicianAddress, clinicianPhone, clinicianLogo, localPatientName, localDetails, treatmentPeriod }) {
   const d = localDetails ?? {}
   const name = localPatientName || d.name || ''
   const title = DOCUMENT_TYPE_CONFIG[doc.documentType]?.label ?? 'מסמך קליני'
@@ -53,6 +53,7 @@ function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinic
     infoLine('תאריך לידה', d.birthDate),
     infoLine('גיל', ageStr),
     infoLine('קופת חולים', d.healthFund),
+    infoLine('תקופת טיפול', treatmentPeriod),
     infoLine('קבוצת גיל', patient?.ageRange),
     infoLine('תחום טיפול', patient?.treatmentArea),
     infoLine('שמות הורים', parentStr),
@@ -196,8 +197,8 @@ function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinic
 </html>`
 }
 
-export function downloadDocumentAsWord({ doc, patient, clinicianName, licenseNumber, clinicianTitle, clinicianClinic, clinicianAddress, clinicianPhone, clinicianLogo, localPatientName, localDetails }) {
-  const html = buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinicianTitle, clinicianClinic, clinicianAddress, clinicianPhone, clinicianLogo, localPatientName, localDetails })
+export function downloadDocumentAsWord({ doc, patient, clinicianName, licenseNumber, clinicianTitle, clinicianClinic, clinicianAddress, clinicianPhone, clinicianLogo, localPatientName, localDetails, treatmentPeriod }) {
+  const html = buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinicianTitle, clinicianClinic, clinicianAddress, clinicianPhone, clinicianLogo, localPatientName, localDetails, treatmentPeriod })
   const wordHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40" dir="rtl" lang="he">${html.slice(html.indexOf('<head>'))}`
   const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword;charset=utf-8' })
   const url = URL.createObjectURL(blob)
@@ -210,8 +211,8 @@ export function downloadDocumentAsWord({ doc, patient, clinicianName, licenseNum
   URL.revokeObjectURL(url)
 }
 
-export function printDocumentAsPdf({ doc, patient, clinicianName, licenseNumber, clinicianTitle, clinicianClinic, clinicianAddress, clinicianPhone, clinicianLogo, localPatientName, localDetails }) {
-  const html = buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinicianTitle, clinicianClinic, clinicianAddress, clinicianPhone, clinicianLogo, localPatientName, localDetails })
+export function printDocumentAsPdf({ doc, patient, clinicianName, licenseNumber, clinicianTitle, clinicianClinic, clinicianAddress, clinicianPhone, clinicianLogo, localPatientName, localDetails, treatmentPeriod }) {
+  const html = buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinicianTitle, clinicianClinic, clinicianAddress, clinicianPhone, clinicianLogo, localPatientName, localDetails, treatmentPeriod })
   const win = window.open('', '_blank', 'width=820,height=950')
   if (!win) {
     throw new Error('הדפדפן חסם חלון קופץ — אפשרי חלונות קופצים או הורידי ל-Word')

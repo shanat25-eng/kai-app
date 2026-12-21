@@ -1,0 +1,227 @@
+import { useEffect, useState } from 'react'
+import { Check, FileSearch, Loader2, TriangleAlert, UserRound } from 'lucide-react'
+import { getLocalPatientDetails, setLocalPatientDetails } from '../../utils/localPatientName'
+import { listDocumentsByPatient } from '../../api/documents'
+import { listPatientFiles } from '../../api/patientFiles'
+import { gatherPatientSources, formatSources } from '../../api/patientSources'
+import { extractPatientDetailsFromText } from '../../api/documentGeneration'
+
+// Patient details that appear in the printed/exported report header.
+// Source of truth = the patient card (kept encrypted in THIS browser only — never in Supabase).
+// When the card is empty, "העתק פרטים מהמסמכים" reads them from the clinician's own documents
+// for approval. Approved values go into the report header; optionally also into the local card.
+
+const FIELDS = [
+  { key: 'name', label: 'שם מלא' },
+  { key: 'idNumber', label: 'ת.ז.' },
+  { key: 'birthDate', label: 'תאריך לידה (DD/MM/YYYY)' },
+  { key: 'healthFund', label: 'קופת חולים' },
+  { key: 'motherName', label: 'שם האם' },
+  { key: 'fatherName', label: 'שם האב' },
+]
+
+function calcAge(ddmmyyyy) {
+  const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(ddmmyyyy ?? '')
+  if (!m) return null
+  const birth = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1]))
+  const now = new Date()
+  if (Number.isNaN(birth.getTime()) || birth > now) return null
+  let years = now.getFullYear() - birth.getFullYear()
+  let months = now.getMonth() - birth.getMonth()
+  if (now.getDate() < birth.getDate()) months--
+  if (months < 0) { years--; months += 12 }
+  if (years === 0) return `${months} חודשים`
+  return months === 0 ? `${years} שנים` : `${years} שנים ו-${months} חודשים`
+}
+
+// Details (usually at the top, signature at the bottom) — keep the head and tail of every source.
+function headAndTail(sources) {
+  return sources.map((s) => ({
+    ...s,
+    text: s.text.length > 4500 ? `${s.text.slice(0, 3500)}\n[...]\n${s.text.slice(-1000)}` : s.text,
+  }))
+}
+
+export default function PatientHeaderDetails({ patient, documentId, overrides, onOverridesChange }) {
+  const [card, setCard] = useState(null)
+  const [isReading, setIsReading] = useState(false)
+  const [error, setError] = useState(null)
+  const [proposal, setProposal] = useState(null) // { conflict, rows: [{key,label,value,evidence,valid,cardValue,include}] }
+  const [savedToCard, setSavedToCard] = useState(false)
+
+  useEffect(() => {
+    let cancelled = false
+    getLocalPatientDetails(patient?.displayCode).then((d) => { if (!cancelled) setCard(d) })
+    return () => { cancelled = true }
+  }, [patient?.displayCode])
+
+  async function handleReadFromDocuments() {
+    setIsReading(true)
+    setError(null)
+    setSavedToCard(false)
+    try {
+      const [docs, files] = await Promise.all([listDocumentsByPatient(patient.id), listPatientFiles(patient.id)])
+      const gathered = await gatherPatientSources({ patientId: patient.id, docs, files, excludeDocId: documentId })
+      if (gathered.sources.length === 0) {
+        setError('לא נמצאו מסמכים או הערות מפגש לקרוא מהם. אפשר להעלות מסמכים בכרטיס המטופל.')
+        return
+      }
+      const result = await extractPatientDetailsFromText(formatSources(headAndTail(gathered.sources)))
+      const merged = { ...card, ...overrides }
+      const rows = FIELDS.map(({ key, label }) => {
+        const f = result[key] ?? {}
+        const cardValue = (merged[key] ?? '').trim()
+        return {
+          key, label,
+          value: f.value ?? '',
+          evidence: f.evidence ?? '',
+          valid: f.valid ?? null,
+          cardValue,
+          // empty in the card → pre-checked; differs from the card → left for her to decide
+          include: Boolean(f.value) && !cardValue,
+        }
+      }).filter((r) => r.value)
+      if (rows.length === 0) {
+        setError('לא זוהו פרטי מטופל במסמכים (שם, ת.ז., תאריך לידה, קופה, הורים).')
+        return
+      }
+      setProposal({ conflict: result.conflict ?? '', rows, failed: gathered.failed.length + gathered.scanned.length })
+    } catch (err) {
+      console.error('kai: reading patient details from documents failed', err)
+      setError(`לא הצלחתי לקרוא פרטים מהמסמכים: ${err.message}`)
+    } finally {
+      setIsReading(false)
+    }
+  }
+
+  function setRow(key, patch) {
+    setProposal((p) => ({ ...p, rows: p.rows.map((r) => (r.key === key ? { ...r, ...patch } : r)) }))
+  }
+
+  async function handleApprove(alsoSaveToCard) {
+    const picked = {}
+    for (const r of proposal.rows) if (r.include && r.value.trim()) picked[r.key] = r.value.trim()
+    onOverridesChange({ ...overrides, ...picked })
+    if (alsoSaveToCard && patient?.displayCode) {
+      await setLocalPatientDetails(patient.displayCode, { ...card, ...picked })
+      setCard((c) => ({ ...c, ...picked }))
+      setSavedToCard(true)
+    }
+    setProposal(null)
+  }
+
+  const shown = { ...(card ?? {}), ...overrides }
+  const age = calcAge(shown.birthDate)
+
+  return (
+    <section aria-label="פרטי מטופל בכותרת הדוח" className="rounded-xl border border-slate-200 bg-white p-4">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex items-center gap-1.5 text-sm font-bold text-slate-800">
+          <UserRound className="h-4 w-4 text-brand-500" aria-hidden="true" />
+          פרטי מטופל בכותרת הדוח
+        </h2>
+        <button
+          type="button"
+          onClick={handleReadFromDocuments}
+          disabled={isReading || !patient?.id}
+          className="flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-medium text-brand-700 transition-colors hover:bg-brand-100 disabled:opacity-60"
+        >
+          {isReading ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <FileSearch className="h-3.5 w-3.5" aria-hidden="true" />}
+          {isReading ? 'קוראת את המסמכים…' : 'העתק פרטים מהמסמכים'}
+        </button>
+      </div>
+
+      <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+        {FIELDS.map(({ key, label }) => {
+          const fromDocs = overrides[key] && overrides[key] !== (card?.[key] ?? '')
+          return (
+            <div key={key} className="flex gap-2">
+              <dt className="text-slate-500">{label.replace(' (DD/MM/YYYY)', '')}:</dt>
+              <dd className={shown[key] ? 'text-slate-900' : 'text-slate-300'}>
+                {shown[key] || 'חסר'}
+                {key === 'birthDate' && age ? ` (גיל ${age})` : ''}
+                {fromDocs && <span className="mr-1 text-xs text-brand-600"> · מהמסמכים</span>}
+              </dd>
+            </div>
+          )
+        })}
+      </dl>
+      <p className="mt-2 text-xs text-slate-400">
+        הפרטים נשמרים בדפדפן בלבד (מוצפנים) ואינם נשמרים בענן. הם מופיעים בכותרת של קובץ ה-Word/PDF.
+      </p>
+      {savedToCard && (
+        <p className="mt-1 flex items-center gap-1 text-xs text-success-700">
+          <Check className="h-3.5 w-3.5" aria-hidden="true" /> נשמר בכרטיס המטופל (מקומי, עד היציאה מהמערכת).
+        </p>
+      )}
+      {error && (
+        <p className="mt-2 flex items-start gap-1 text-xs text-red-600">
+          <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /> {error}
+        </p>
+      )}
+
+      {proposal && (
+        <div className="mt-4 space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
+          <p className="text-sm font-bold text-amber-900">זוהה מהמסמכים — נא לאשר</p>
+          <p className="text-xs text-amber-800">
+            בדקי במיוחד ת.ז. ותאריך לידה מול המסמך המקורי. אפשר לערוך את הערך לפני האישור.
+          </p>
+          {proposal.conflict && (
+            <p className="flex items-start gap-1 text-xs font-medium text-red-700">
+              <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" /> סתירה בין המסמכים: {proposal.conflict}
+            </p>
+          )}
+          {proposal.failed > 0 && (
+            <p className="text-xs text-amber-800">שימי לב: {proposal.failed} קבצים לא נקראו ולכן לא נבדקו.</p>
+          )}
+          {proposal.rows.map((r) => (
+            <div key={r.key} className="rounded-lg border border-amber-100 bg-white p-2">
+              <label className="flex items-center gap-2 text-xs font-medium text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={r.include}
+                  onChange={(e) => setRow(r.key, { include: e.target.checked })}
+                />
+                {r.label}
+              </label>
+              <input
+                type="text"
+                dir="auto"
+                value={r.value}
+                onChange={(e) => setRow(r.key, { value: e.target.value })}
+                className="mt-1 w-full rounded-md border border-slate-200 px-2 py-1 text-sm"
+              />
+              {r.evidence && <p className="mt-1 text-xs text-slate-500">מקור: {r.evidence}</p>}
+              {r.cardValue && r.cardValue !== r.value && (
+                <p className="mt-1 text-xs text-amber-700">בכרטיס כרגע: {r.cardValue}</p>
+              )}
+              {r.key === 'idNumber' && r.valid === false && (
+                <p className="mt-1 flex items-start gap-1 text-xs font-medium text-red-600">
+                  <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  ספרת הביקורת של הת.ז. אינה תקינה — ייתכנה טעות קריאה או הקלדה. אמתי מול המקור.
+                </p>
+              )}
+              {r.key === 'birthDate' && r.valid === false && (
+                <p className="mt-1 flex items-start gap-1 text-xs font-medium text-red-600">
+                  <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  התאריך אינו תקין או אינו בפורמט DD/MM/YYYY. אמתי מול המקור.
+                </p>
+              )}
+            </div>
+          ))}
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => handleApprove(false)} className="rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-brand-700">
+              אשרי והוסיפי לכותרת הדוח
+            </button>
+            <button type="button" onClick={() => handleApprove(true)} className="rounded-lg border border-brand-200 bg-white px-3 py-1.5 text-xs font-medium text-brand-700 hover:bg-brand-50">
+              אשרי ושמרי גם בכרטיס המטופל
+            </button>
+            <button type="button" onClick={() => setProposal(null)} className="rounded-lg px-3 py-1.5 text-xs text-slate-500 hover:bg-slate-100">
+              ביטול
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  )
+}

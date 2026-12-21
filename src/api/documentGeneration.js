@@ -211,3 +211,14 @@ export async function angelHelp({ helpType, sectionText, sectionLabel, allSectio
     body: JSON.stringify({ helpType, sectionText, sectionLabel, allSectionsText, documentType, seriesAudience, audienceOtherText, sourceMaterial }),
   })
 }
+
+/**
+ * Reads patient demographics out of the clinician's own documents (on demand, nothing stored server-side).
+ * Returns { name, idNumber, birthDate, healthFund, motherName, fatherName } each as { value, evidence, valid? }, plus `conflict`.
+ */
+export async function extractPatientDetailsFromText(text) {
+  return apiRequest('/extract-patient-details', {
+    method: 'POST',
+    body: JSON.stringify({ text }),
+  })
+}
