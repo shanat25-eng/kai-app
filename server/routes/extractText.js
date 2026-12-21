@@ -10,18 +10,14 @@ const upload = multer({
   limits: { fileSize: 10 * 1024 * 1024 }, // 10MB
 })
 
-// Lazy-loaded so a load-time failure in a heavy dependency can never crash the whole function
-// (that produced FUNCTION_INVOCATION_FAILED for every file type, even .txt).
-// pdf-parse v2 exposes a PDFParse class (no callable default export like v1).
+// Lazy-loaded so a load-time failure in a heavy dependency can never crash the whole function.
+// unpdf = pdf.js bundled for serverless: no canvas / DOMMatrix / native modules needed
+// (pdf-parse v2 died on Vercel with "DOMMatrix is not defined").
 async function extractPdfText(buffer) {
-  const { PDFParse } = await import('pdf-parse')
-  const parser = new PDFParse({ data: new Uint8Array(buffer) })
-  try {
-    const result = await parser.getText()
-    return (result.text ?? '').replace(/^-- \d+ of \d+ --$/gm, '')
-  } finally {
-    await parser.destroy().catch(() => {})
-  }
+  const { extractText, getDocumentProxy } = await import('unpdf')
+  const pdf = await getDocumentProxy(new Uint8Array(buffer))
+  const { text } = await extractText(pdf, { mergePages: true })
+  return (text ?? '').trim()
 }
 
 async function extractDocxText(buffer) {
@@ -31,25 +27,36 @@ async function extractDocxText(buffer) {
   return result.value ?? ''
 }
 
-// OCR for scanned PDFs (no text layer): render pages to PNG, then OCR each page with the image OCR.
-const OCR_MAX_PAGES = 8
+// OCR for scanned PDFs (no text layer). OpenAI reads the PDF's page images directly —
+// no local rendering, so nothing here depends on canvas/DOMMatrix. gpt-4o is clearly more
+// accurate on Hebrew than the mini model, which matters for clinical text.
+const OCR_NOTE = '[הטקסט חולץ מסריקה באמצעות OCR — ייתכנו שגיאות זיהוי, במיוחד בספרות, תאריכים ושמות]\n'
 async function extractPdfOcr(buffer, apiKey) {
-  const { PDFParse } = await import('pdf-parse')
-  const parser = new PDFParse({ data: new Uint8Array(buffer) })
-  try {
-    const shots = await parser.getScreenshot({ scale: 2, first: OCR_MAX_PAGES })
-    const pages = shots.pages.slice(0, OCR_MAX_PAGES)
-    const texts = await Promise.all(
-      pages.map(async (p) => {
-        const t = (await extractImageOcr(Buffer.from(p.data), 'png', apiKey)).trim()
-        return t === 'NO_TEXT' ? '' : t
-      }),
-    )
-    const out = texts.filter(Boolean).join('\n\n')
-    return shots.total > OCR_MAX_PAGES ? `${out}\n\n[נקראו ${OCR_MAX_PAGES} העמודים הראשונים מתוך ${shots.total}]` : out
-  } finally {
-    await parser.destroy().catch(() => {})
+  const base64 = Buffer.from(buffer).toString('base64')
+  const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    signal: AbortSignal.timeout(55000),
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+    body: JSON.stringify({
+      model: 'gpt-4o',
+      max_tokens: 8000,
+      temperature: 0,
+      messages: [{
+        role: 'user',
+        content: [
+          { type: 'file', file: { filename: 'document.pdf', file_data: `data:application/pdf;base64,${base64}` } },
+          { type: 'text', text: 'This PDF is a scan (images of pages). Transcribe ALL the text you see on ALL the page images, exactly as written (Hebrew and English, keep dates and numbers exactly). Output only the transcription, no commentary. If you truly see no readable text, output exactly: NO_TEXT' },
+        ],
+      }],
+    }),
+  })
+  if (!resp.ok) {
+    const errText = await resp.text().catch(() => '')
+    throw new Error(`OCR נכשל: ${resp.status} ${errText.slice(0, 120)}`)
   }
+  const data = await resp.json()
+  const out = (data.choices?.[0]?.message?.content ?? '').trim()
+  return out === 'NO_TEXT' || out.includes('NO_TEXT') ? '' : out
 }
 
 const SUPPORTED_EXTENSIONS = ['txt', 'pdf', 'docx', 'doc', 'jpg', 'jpeg', 'png', 'webp']
@@ -120,10 +127,12 @@ router.post('/', upload.single('file'), async (req, res) => {
         }
         try {
           const ocrText = await extractPdfOcr(buffer, apiKey)
-          if (ocrText.length > (text?.trim().length ?? 0)) text = ocrText
+          if (ocrText.length > (text?.trim().length ?? 0)) text = OCR_NOTE + ocrText
           console.log(`kai: scanned PDF OCR'd — ${text.length} chars`)
         } catch (ocrErr) {
           console.error('kai: pdf OCR failed', ocrErr)
+          // A short but real text layer is still better than nothing — only fail when there is no text at all
+          if (text?.trim()) return res.status(200).json({ text: text.trim() })
           return res.status(422).json({ error: `הקובץ הוא סריקה וה-OCR נכשל: ${ocrErr.message}` })
         }
       }
