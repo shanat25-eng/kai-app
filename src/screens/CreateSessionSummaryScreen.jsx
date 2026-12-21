@@ -18,7 +18,7 @@ import {
 import { useAuth } from '../context/AuthContext'
 import { useAppView } from '../context/AppViewContext'
 import { getPatient } from '../api/patients'
-import { createSession } from '../api/sessions'
+import { createSession, updateSessionSourceText } from '../api/sessions'
 import { createDocument } from '../api/documents'
 import { apiUpload } from '../api/client'
 import { DOCUMENT_TYPE } from '../constants/documentType'
@@ -29,6 +29,8 @@ import {
 } from '../api/documentGeneration'
 import { checkForIdentifyingInfo, findIdentifyingInfo } from '../utils/privacyGuard'
 import { formatDate } from '../utils/formatDate'
+
+const MAX_SOURCE_CHARS = 20000
 
 const CHECKLIST_ITEMS = [
   { key: 'observed', label: 'מה נצפה אצל המטופל/ת' },
@@ -69,6 +71,9 @@ export default function CreateSessionSummaryScreen() {
   const mediaRecorderRef = useRef(null)
   const audioChunksRef = useRef([])
 
+  // Session row created automatically when a file is uploaded, so source_text is in the DB immediately
+  const autoSessionIdRef = useRef(null)
+  const [autoSaveStatus, setAutoSaveStatus] = useState(null) // null | 'saved' | 'error'
   const [isExtractingFile, setIsExtractingFile] = useState(false)
   const [fileExtractError, setFileExtractError] = useState(null)
   const [uploadedFileName, setUploadedFileName] = useState(null)
@@ -229,6 +234,37 @@ export default function CreateSessionSummaryScreen() {
     await transcribeAndAppend(file, file.name)
   }
 
+  // Persists the notes as a session right away (create once, then update the same row).
+  async function autoSaveSession(text) {
+    setAutoSaveStatus(null)
+    if (!selectedPatientId || !clinician?.id) return
+    // Same privacy rule as the normal save path: never persist text with hard identifying info
+    const blocks = findIdentifyingInfo(text).filter((i) => i.level === 'block')
+    if (blocks.length > 0) {
+      setAutoSaveStatus('error')
+      setFileExtractError(`⚠ ${blocks[0].reason} בקובץ. הטקסט לא נשמר בתיק — הסירי פרטים מזהים ונסי שוב.`)
+      return
+    }
+    const stored = text.length > MAX_SOURCE_CHARS ? text.slice(0, MAX_SOURCE_CHARS) + '\n[... קוצר לאחסון]' : text
+    try {
+      if (autoSessionIdRef.current) {
+        await updateSessionSourceText(autoSessionIdRef.current, { sourceText: stored })
+      } else {
+        const session = await createSession(
+          { patientId: selectedPatientId, sessionDate: sessionDate > todayIsoDate() ? todayIsoDate() : sessionDate, inputMethod: 'typed', sourceText: stored },
+          clinician.id,
+        )
+        autoSessionIdRef.current = session.id
+      }
+      console.log(`kai: auto-saved session notes (${stored.length} chars) for patient ${selectedPatientId}`)
+      setAutoSaveStatus('saved')
+    } catch (err) {
+      console.error('kai: auto-save of uploaded file failed', err)
+      setAutoSaveStatus('error')
+      setFileExtractError(`הקובץ נקרא אך השמירה בתיק נכשלה (${err?.message ?? 'שגיאה'}). הטקסט לא ייכלל בדוחות עד שתישמר.`)
+    }
+  }
+
   async function handleUploadTextFile(file) {
     if (!file) return
     setFileExtractError(null)
@@ -249,8 +285,10 @@ export default function CreateSessionSummaryScreen() {
       const formData = new FormData()
       formData.append('file', file, file.name)
       const { text } = await apiUpload('/extract-text', formData)
-      setSourceText((prev) => (prev.trim() ? `${prev.trim()}\n\n${text}` : text))
+      const newText = sourceText.trim() ? `${sourceText.trim()}\n\n${text}` : text
+      setSourceText(newText)
       setUploadedFileName(file.name)
+      await autoSaveSession(newText)
       if (formErrors.sourceText) {
         setFormErrors((prev) => ({ ...prev, sourceText: null }))
       }
@@ -293,6 +331,8 @@ export default function CreateSessionSummaryScreen() {
   }
 
   function handleReset() {
+    autoSessionIdRef.current = null
+    setAutoSaveStatus(null)
     setSourceText('')
     setCheckedPoints({})
     setSessionDate(todayIsoDate())
@@ -313,7 +353,6 @@ export default function CreateSessionSummaryScreen() {
     setIsSaving(true)
     setSaveError(null)
 
-    const MAX_SOURCE_CHARS = 2000
     const savedSourceText =
       sourceText.length > MAX_SOURCE_CHARS
         ? sourceText.slice(0, MAX_SOURCE_CHARS) + '\n[... קוצר לאחסון]'
@@ -322,15 +361,17 @@ export default function CreateSessionSummaryScreen() {
     const generatedText = formatSummaryAsText(draftSummary)
 
     try {
-      const session = await createSession(
-        {
-          patientId: selectedPatientId,
-          sessionDate,
-          inputMethod: 'typed',
-          sourceText: savedSourceText,
-        },
-        clinician.id,
-      )
+      const session = autoSessionIdRef.current
+        ? await updateSessionSourceText(autoSessionIdRef.current, { sourceText: savedSourceText, sessionDate })
+        : await createSession(
+            {
+              patientId: selectedPatientId,
+              sessionDate,
+              inputMethod: 'typed',
+              sourceText: savedSourceText,
+            },
+            clinician.id,
+          )
 
       const savedDocument = await createDocument(
         {
@@ -662,6 +703,13 @@ function InputStep({
                 <span className="flex items-center gap-1 text-xs text-success-700">
                   <Check className="h-3.5 w-3.5" aria-hidden="true" />
                   נטען: {uploadedFileName}
+                </span>
+              )}
+              {uploadedFileName && !fileExtractError && (
+                <span className="w-full text-xs text-success-700">
+                  {autoSaveStatus === 'saved'
+                    ? 'הטקסט נשמר אוטומטית בתיק המטופל ויכלל בדוחות.'
+                    : ''}
                 </span>
               )}
               {fileExtractError && (

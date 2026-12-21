@@ -24,6 +24,15 @@ export async function listSessionsByPatient(patientId) {
   return data.map(toApp)
 }
 
+/** Updates the stored notes (and date) of an existing session. */
+export async function updateSessionSourceText(id, { sourceText, sessionDate }) {
+  const patch = { source_text: sourceText }
+  if (sessionDate) patch.session_date = sessionDate
+  const { data, error } = await supabase.from('sessions').update(patch).eq('id', id).select().single()
+  if (error) throw error
+  return toApp(data)
+}
+
 /** @returns {Promise<import('../types/entities').Session|null>} */
 export async function getSession(id) {
   const { data, error } = await supabase.from('sessions').select('*').eq('id', id).maybeSingle()

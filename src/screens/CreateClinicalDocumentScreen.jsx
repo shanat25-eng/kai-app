@@ -162,6 +162,7 @@ export default function CreateClinicalDocumentScreen() {
   const [seriesAudience, setSeriesAudience] = useState('continuation')
   const [audienceOtherText, setAudienceOtherText] = useState('')
   const [scanHint, setScanHint] = useState(false) // true when files were scanned PDFs with no text layer
+  const [sessionStats, setSessionStats] = useState(null) // { count, chars } of saved session notes available to the AI
   const [autoFilled, setAutoFilled] = useState(false) // true when form was pre-filled from existing docs
 
   const [isRecording, setIsRecording] = useState(false)
@@ -212,6 +213,14 @@ export default function CreateClinicalDocumentScreen() {
 
         setPatient(p)
         setPriorDocs(merged)
+        if (meta.usesPriorDocs) {
+          try {
+            const loaded = await loadAllSessionNotes(selectedPatientId, docs)
+            if (!cancelled) setSessionStats({ count: loaded.count, chars: loaded.text.length })
+          } catch (err) {
+            console.error('kai: failed to count session notes', err)
+          }
+        }
         setSelectedDocIds(merged.map((d) => d.id))
 
         // Restore form state saved before a session-expiry logout
@@ -761,6 +770,20 @@ export default function CreateClinicalDocumentScreen() {
 
           <div className="grid gap-5 lg:grid-cols-[1fr_270px] lg:items-start">
             <div className="space-y-4">
+              {meta.usesPriorDocs && sessionStats && (
+                <div
+                  className={`rounded-xl border px-4 py-3 text-sm ${
+                    sessionStats.count > 0
+                      ? 'border-green-200 bg-green-50 text-green-800'
+                      : 'border-amber-300 bg-amber-50 text-amber-800'
+                  }`}
+                >
+                  {sessionStats.count > 0
+                    ? `הדוח ייבנה אוטומטית מ-${sessionStats.count} מפגשים שמורים (${sessionStats.chars.toLocaleString()} תווים) + הקבצים והמסמכים שנבחרו.`
+                    : 'לא נמצאו הערות מפגש שמורות למטופל/ת. טקסט שהועלה במסך "סיכום מפגש" נשמר רק אחרי יצירת טיוטה ולחיצה על שמירה. אפשר גם להעלות קובץ כאן בשדה התיאור.'}
+                </div>
+              )}
+
               {meta.usesPriorDocs && (
                 <div className="rounded-xl border border-slate-200 bg-white p-4">
                   <div className="mb-2 flex items-center justify-between gap-2">
