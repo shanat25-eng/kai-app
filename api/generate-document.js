@@ -139,6 +139,12 @@ export default async function handler(req, res) {
 
   const trimmed = sourceText.trim()
 
+
+  const sourceCount = Number(patientContext?.sourceCount) || 0
+  const sourceLabels = Array.isArray(patientContext?.sourceLabels) ? patientContext.sourceLabels.slice(0, 60) : []
+  const multiSourceRule = sourceCount > 1
+    ? `\n\nחומר המקור מורכב מ-${sourceCount} מקורות נפרדים, מסודרים לפי תאריך (מסומנים "מקור i/${sourceCount}"):\n${sourceLabels.map((l, i) => `${i + 1}. ${l}`).join('\n')}\nחובה: בנו את הדוח מכל המקורות יחד. בסעיפי "מה השתפר" ו"מה עדיין לא הושג" הביאי עובדות ודוגמאות ממספר מקורות שונים (לא רק מהראשון או מהאחרון), ושימי לב להתפתחות לאורך הזמן. אם מקורות סותרים — ציינו זאת. אל תתעלמי מאף מקור שיש בו מידע רלוונטי.`
+    : ''
   const sessionCount = Number(patientContext?.sessionCount) || 0
   const sessionRule = sessionCount > 0
     ? `\n\nחשוב מאוד: בחומר המקור מצורפים ${sessionCount} מפגשי טיפול עם הערות הקלינאית (מסומנים "פרטי מפגש, שלב 1"). אסור לכתוב "${MISSING_FALLBACK}" בסעיפים המבוססים על המפגשים (מטרות, מה השתפר, מה עדיין לא הושג, פיענוח המלצות, התקדמות, פערים, רקע). חובה לחלץ מההערות דוגמאות קונקרטיות — מה הילד/ה עשה/אמר/הצליח/התקשה, ובאילו מפגשים. אם ההערות דלות — סכמי במילים שלהן את מה שכן כתוב, ואל תכתבי שאין מידע. רק סעיפים שדורשים מידע שאינו מופיע כלל (למשל המלצת הקלינאית, המלצות לוועדה) רשאים להיות ריקים.`
@@ -152,7 +158,7 @@ export default async function handler(req, res) {
     (contextLines.length > 0 ? `פרטי רקע כלליים (לא מזהים):\n${contextLines.join(' | ')}\n\n` : '') +
     `חומר המקור מהקלינאית:\n${trimmed}`
 
-  console.log(`kai: generate-document type=${documentType} sessionCount=${sessionCount} sourceChars=${trimmed.length} sessionMarkerPresent=${trimmed.includes('פרטי מפגש, שלב 1')}`)
+  console.log(`kai: generate-document type=${documentType} sessionCount=${sessionCount} sourceCount=${sourceCount} sourceChars=${trimmed.length} sessionMarkerPresent=${trimmed.includes('פרטי מפגש, שלב 1')}`)
   console.log(`kai: prompt user-message length=${userMessage.length} first500=${JSON.stringify(userMessage.slice(0, 500))}`)
 
   try {
@@ -168,7 +174,7 @@ export default async function handler(req, res) {
         temperature: 0.25,
         response_format: { type: 'json_object' },
         messages: [
-          { role: 'system', content: buildSystemPrompt(template) + sessionRule },
+          { role: 'system', content: buildSystemPrompt(template) + sessionRule + multiSourceRule },
           { role: 'user', content: userMessage },
         ],
       }),

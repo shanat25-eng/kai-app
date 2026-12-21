@@ -2,7 +2,15 @@ import { supabase } from './supabaseClient'
 import { logAction } from './auditLog'
 
 export const FILE_CATEGORIES = ['הסכמת הורים', 'אבחון', 'בדיקות', 'סיכום טיפול', 'אחר']
-export const ALLOWED_MIME_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp']
+export const ALLOWED_MIME_TYPES = [
+  'application/pdf',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document', // docx
+  'application/msword', // doc
+  'text/plain', // txt
+  'image/jpeg',
+  'image/png',
+  'image/webp',
+]
 export const MAX_FILE_BYTES = 10 * 1024 * 1024 // 10 MB
 
 function toApp(row) {

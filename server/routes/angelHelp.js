@@ -22,7 +22,7 @@ const GENERAL_SYSTEM = `את מלאכית, עוזרת ה-AI של k.ai לקלינ
 const SERIES_SYSTEM = `את מלאכית, עוזרת ה-AI של k.ai לקלינאיות תקשורת. את עוזרת בכתיבת סיכום סדרת טיפולים. הכתיבה שלך: עברית, לשון נקבה, מקצועית, מותאמת לקהל היעד שבחרה הקלינאית. לעולם אל תמציאי מידע. הקלינאית בלבד מאשרת ומחליטה.`
 
 router.post('/', async (req, res) => {
-  const { helpType, sectionText, sectionLabel, allSectionsText, documentType, seriesAudience, audienceOtherText } = req.body ?? {}
+  const { helpType, sectionText, sectionLabel, allSectionsText, documentType, seriesAudience, audienceOtherText, sourceMaterial } = req.body ?? {}
   if (!helpType || !sectionText?.trim()) {
     return res.status(400).json({ error: 'helpType and sectionText are required' })
   }
@@ -94,6 +94,12 @@ ${allSectionsText ? `\nהקשר המסמך:\n${allSectionsText}\n` : ''}
   }
 
   try {
+
+// Everything on file for this patient (sessions + previous reports + uploaded Patient Documents), by date
+if (typeof sourceMaterial === 'string' && sourceMaterial.trim()) {
+  const material = sourceMaterial.slice(0, 130000)
+  userPrompt += `\n\nחומר המקור המלא מתיק המטופל/ת (כל המסמכים שהועלו, הערות המפגשים ודוחות קודמים — לפי תאריך):\n${material}\n\nהנחיה: התבססי על חומר המקור הזה. בהצעות לניסוח — שלבי עובדות ודוגמאות קונקרטיות ממנו, ממספר מקורות שונים. בבדיקת "מה חסר" — ציינו רק מה שבאמת לא מופיע באף אחד מהמקורות, וציטטי מאיזה מקור אפשר להשלים את מה שכן קיים.`
+}
     const completion = await openai.chat.completions.create({
       model: 'gpt-4o-mini',
       temperature: 0.7,

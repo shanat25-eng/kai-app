@@ -21,6 +21,9 @@ import { apiUpload } from '../api/client'
 import { useAuth } from '../context/AuthContext'
 import { useAppView } from '../context/AppViewContext'
 import { getPatient } from '../api/patients'
+import { listDocumentsByPatient } from '../api/documents'
+import { listPatientFiles } from '../api/patientFiles'
+import { gatherPatientSources, fitSourcesToBudget, formatSources } from '../api/patientSources'
 import {
   getDocument,
   updateDocumentSection,
@@ -393,6 +396,20 @@ export default function DocumentEditScreen() {
 
 
   // ---- "תקועה? שאלי את מלאכית" ----
+  const angelSourcesRef = useRef(null) // cached patient source material for Angel Help
+
+  // Loads everything on file for this patient (uploaded documents, sessions, previous reports)
+  async function loadAngelSourceMaterial() {
+    if (angelSourcesRef.current) return angelSourcesRef.current
+    const patientId = currentDocument?.patientId
+    if (!patientId) return { text: '', failed: [] }
+    const [docs, files] = await Promise.all([listDocumentsByPatient(patientId), listPatientFiles(patientId)])
+    const gathered = await gatherPatientSources({ patientId, docs, files, excludeDocId: currentDocument.id })
+    const result = { text: formatSources(fitSourcesToBudget(gathered.sources)), failed: gathered.failed }
+    angelSourcesRef.current = result
+    return result
+  }
+
   async function runAngelHelp(helpType, sectionKey) {
     const section = currentDocument.sections.find((s) => s.key === sectionKey)
     const sectionText = (editingKey === sectionKey ? draftText : section?.text) ?? ''
@@ -406,7 +423,16 @@ export default function DocumentEditScreen() {
       .join('\n')
     setAngelHelpPanel((p) => ({ ...p, loading: true, error: null, result: null }))
     try {
+      let sourceMaterial = ''
+      try {
+        const material = await loadAngelSourceMaterial()
+        sourceMaterial = material.text
+        console.log(`kai: angel-help source material — ${sourceMaterial.length} chars, ${material.failed.length} files failed`)
+      } catch (srcErr) {
+        console.error('kai: angel-help could not load patient sources', srcErr)
+      }
       const data = await angelHelp({
+        sourceMaterial,
         helpType,
         sectionText,
         sectionLabel: section?.label,

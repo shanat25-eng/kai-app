@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { FileText, Image, Plus, Trash2, Upload, X, ChevronDown } from 'lucide-react'
+import { FileText, Image, Plus, Trash2, Upload, Check, X, ChevronDown } from 'lucide-react'
 import {
   FILE_CATEGORIES,
   ALLOWED_MIME_TYPES,
@@ -25,11 +25,23 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
 }
 
+function detectCategory(fileName) {
+  const name = fileName ?? ''
+  if (/הסכמ[הת]|הורים/.test(name)) return 'הסכמת הורים'
+  if (/אבחון/.test(name)) return 'אבחון'
+  if (/בדיק/.test(name)) return 'בדיקות'
+  if (/סיכום|מפגש/.test(name)) return 'סיכום טיפול'
+  return 'אחר'
+}
+
 export default function PatientFilesSection({ patient, clinicianId, onConsentFileAdded }) {
   const [files, setFiles] = useState([])
   const [loading, setLoading] = useState(true)
-  const [showUpload, setShowUpload] = useState(false)
+
+  // 'idle' | 'confirm' | 'pick'
+  const [uploadPhase, setUploadPhase] = useState('idle')
   const [pendingFile, setPendingFile] = useState(null)
+  const [detectedCategory, setDetectedCategory] = useState('')
   const [category, setCategory] = useState(FILE_CATEGORIES[0])
   const [uploading, setUploading] = useState(false)
   const [uploadError, setUploadError] = useState(null)
@@ -45,46 +57,48 @@ export default function PatientFilesSection({ patient, clinicianId, onConsentFil
   }, [patient.id])
 
   function openUpload() {
-    setShowUpload(true)
-    setPendingFile(null)
     setUploadError(null)
-    setCategory(FILE_CATEGORIES[0])
+    fileInputRef.current?.click()
   }
 
   function cancelUpload() {
-    setShowUpload(false)
+    setUploadPhase('idle')
     setPendingFile(null)
     setUploadError(null)
   }
 
-  function validateAndSet(file) {
+  function handleFileChosen(file) {
     if (!file) return
     if (!ALLOWED_MIME_TYPES.includes(file.type)) {
-      setUploadError('סוג קובץ לא נתמך. יש להעלות PDF, JPG או PNG.')
+      setUploadError('סוג קובץ לא נתמך. יש להעלות PDF, DOCX, JPG, PNG או TXT.')
       return
     }
     if (file.size > MAX_FILE_BYTES) {
       setUploadError('הקובץ גדול מדי (מקסימום 10MB).')
       return
     }
+    const detected = detectCategory(file.name)
     setUploadError(null)
     setPendingFile(file)
+    setDetectedCategory(detected)
+    setCategory(detected)
+    setUploadPhase('confirm')
   }
 
-  async function handleUpload() {
+  async function handleUpload(cat) {
     if (!pendingFile) return
     setUploading(true)
     setUploadError(null)
     try {
       const newFile = await uploadPatientFile(
-        patient.id, patient.displayCode, clinicianId, pendingFile, category,
+        patient.id, patient.displayCode, clinicianId, pendingFile, cat,
       )
       setFiles((prev) => [newFile, ...prev])
-      setShowUpload(false)
+      setUploadPhase('idle')
       setPendingFile(null)
-      if (category === 'הסכמת הורים') onConsentFileAdded?.()
+      if (cat === 'הסכמת הורים') onConsentFileAdded?.()
     } catch (err) {
-      setUploadError('שגיאה בהעלאה: ' + (err.message ?? 'נסה שוב'))
+      setUploadError('שגיאה בהעלאה: ' + (err.message ?? 'נסי שוב'))
     } finally {
       setUploading(false)
     }
@@ -109,23 +123,81 @@ export default function PatientFilesSection({ patient, clinicianId, onConsentFil
       {/* Header */}
       <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3">
         <h3 className="text-sm font-bold text-slate-800">מסמכים</h3>
-        <button
-          type="button"
-          onClick={showUpload ? cancelUpload : openUpload}
-          className="flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-brand-700"
-        >
-          {showUpload ? <X className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
-          {showUpload ? 'ביטול' : 'הוספת קובץ'}
-        </button>
+        {uploadPhase === 'idle' ? (
+          <button
+            type="button"
+            onClick={openUpload}
+            className="flex items-center gap-1.5 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-brand-700"
+          >
+            <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+            העלי מסמך
+          </button>
+        ) : (
+          <button
+            type="button"
+            onClick={cancelUpload}
+            className="flex items-center gap-1 rounded-lg px-2 py-1 text-xs text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+            ביטול
+          </button>
+        )}
       </div>
 
+      {/* Hidden file input — always present */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".pdf,.docx,.doc,.txt,.jpg,.jpeg,.png,.webp"
+        className="hidden"
+        onChange={(e) => handleFileChosen(e.target.files?.[0])}
+        onClick={(e) => { e.target.value = '' }} // allow re-selecting same file
+      />
+
       {/* Upload panel */}
-      {showUpload && (
-        <div className="border-b border-slate-100 bg-slate-50 px-5 py-4">
-          <div className="space-y-3">
-            {/* Category */}
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-600">קטגוריה</label>
+      {uploadPhase !== 'idle' && (
+        <div className="border-b border-slate-100 bg-slate-50 px-5 py-4 space-y-3">
+          {/* File name row */}
+          <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2">
+            <FileText className="h-4 w-4 shrink-0 text-brand-500" aria-hidden="true" />
+            <span className="min-w-0 flex-1 truncate text-sm font-medium text-slate-700">{pendingFile?.name}</span>
+            <span className="shrink-0 text-xs text-slate-400">{formatBytes(pendingFile?.size)}</span>
+          </div>
+
+          {/* Confirm phase: show detected category with yes/change */}
+          {uploadPhase === 'confirm' && (
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-sm text-slate-600">
+                זוהה כ:&nbsp;
+                <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${CATEGORY_STYLE[detectedCategory] ?? CATEGORY_STYLE['אחר']}`}>
+                  {detectedCategory}
+                </span>
+                &nbsp;— נכון?
+              </span>
+              <button
+                type="button"
+                onClick={() => handleUpload(detectedCategory)}
+                disabled={uploading}
+                className="flex items-center gap-1 rounded-lg bg-brand-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-brand-700 disabled:opacity-60"
+              >
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                {uploading ? 'מעלה…' : 'כן, העלאה'}
+              </button>
+              <button
+                type="button"
+                onClick={() => setUploadPhase('pick')}
+                disabled={uploading}
+                className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-60"
+              >
+                שנה
+              </button>
+            </div>
+          )}
+
+          {/* Pick phase: show category selector */}
+          {uploadPhase === 'pick' && (
+            <div className="space-y-2">
+              <label className="text-xs font-medium text-slate-600">בחרי קטגוריה:</label>
               <div className="flex flex-wrap gap-1.5">
                 {FILE_CATEGORIES.map((cat) => (
                   <button
@@ -142,55 +214,18 @@ export default function PatientFilesSection({ patient, clinicianId, onConsentFil
                   </button>
                 ))}
               </div>
+              <button
+                type="button"
+                onClick={() => handleUpload(category)}
+                disabled={uploading}
+                className="w-full rounded-lg bg-brand-600 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-700 disabled:opacity-60"
+              >
+                {uploading ? 'מעלה…' : 'העלאה'}
+              </button>
             </div>
+          )}
 
-            {/* Drop zone */}
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={() => fileInputRef.current?.click()}
-              onKeyDown={(e) => e.key === 'Enter' && fileInputRef.current?.click()}
-              onDrop={(e) => { e.preventDefault(); validateAndSet(e.dataTransfer.files?.[0]) }}
-              onDragOver={(e) => e.preventDefault()}
-              className={`flex cursor-pointer flex-col items-center gap-1.5 rounded-xl border-2 border-dashed py-5 text-center transition-colors ${
-                pendingFile
-                  ? 'border-brand-400 bg-brand-50'
-                  : 'border-slate-300 bg-white hover:border-brand-300 hover:bg-brand-50'
-              }`}
-            >
-              {pendingFile ? (
-                <>
-                  <FileText className="h-5 w-5 text-brand-500" />
-                  <span className="text-xs font-medium text-brand-700">{pendingFile.name}</span>
-                  <span className="text-xs text-slate-400">{formatBytes(pendingFile.size)}</span>
-                </>
-              ) : (
-                <>
-                  <Upload className="h-5 w-5 text-slate-400" />
-                  <span className="text-xs text-slate-500">לחץ או גרור קובץ לכאן</span>
-                  <span className="text-xs text-slate-400">PDF, JPG, PNG · עד 10MB</span>
-                </>
-              )}
-            </div>
-            <input
-              ref={fileInputRef}
-              type="file"
-              accept=".pdf,.jpg,.jpeg,.png,.webp"
-              className="hidden"
-              onChange={(e) => validateAndSet(e.target.files?.[0])}
-            />
-
-            {uploadError && <p className="text-xs text-red-600">{uploadError}</p>}
-
-            <button
-              type="button"
-              onClick={handleUpload}
-              disabled={!pendingFile || uploading}
-              className="w-full rounded-lg bg-brand-600 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {uploading ? 'מעלה...' : 'העלאה'}
-            </button>
-          </div>
+          {uploadError && <p className="text-xs text-red-600">{uploadError}</p>}
         </div>
       )}
 
@@ -212,38 +247,28 @@ export default function PatientFilesSection({ patient, clinicianId, onConsentFil
           <ul className="divide-y divide-slate-100">
             {files.map((file) => (
               <li key={file.id} className="flex items-center gap-3 px-5 py-3">
-                {/* Icon */}
                 <span className="shrink-0 text-slate-400">
                   {file.mimeType?.startsWith('image/') ? (
-                    <Image className="h-4 w-4" />
+                    <Image className="h-4 w-4" aria-hidden="true" />
                   ) : (
-                    <FileText className="h-4 w-4" />
+                    <FileText className="h-4 w-4" aria-hidden="true" />
                   )}
                 </span>
 
-                {/* Name */}
-                <span
-                  className="min-w-0 flex-1 truncate text-sm text-slate-700"
-                  title={file.fileName}
-                >
+                <span className="min-w-0 flex-1 truncate text-sm text-slate-700" title={file.fileName}>
                   {file.fileName}
                 </span>
 
-                {/* Category badge */}
-                <span
-                  className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
-                    CATEGORY_STYLE[file.category] ?? CATEGORY_STYLE['אחר']
-                  }`}
-                >
+                <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${
+                  CATEGORY_STYLE[file.category] ?? CATEGORY_STYLE['אחר']
+                }`}>
                   {file.category}
                 </span>
 
-                {/* Date */}
                 <span className="shrink-0 text-xs text-slate-400">
                   {formatDate(file.uploadedAt)}
                 </span>
 
-                {/* Delete */}
                 {confirmDeleteId === file.id ? (
                   <button
                     type="button"
@@ -259,7 +284,7 @@ export default function PatientFilesSection({ patient, clinicianId, onConsentFil
                     aria-label="מחיקת קובץ"
                     className="shrink-0 rounded p-1 text-slate-300 transition-colors hover:bg-red-50 hover:text-red-500"
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                 )}
               </li>
@@ -268,7 +293,6 @@ export default function PatientFilesSection({ patient, clinicianId, onConsentFil
         )}
       </div>
 
-      {/* Footer note */}
       <p className="border-t border-slate-100 px-5 py-2.5 text-right text-xs text-slate-400">
         הקבצים נשמרים בצורה מאובטחת ונגישים לך בלבד
       </p>

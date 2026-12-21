@@ -20,7 +20,8 @@ import { useAppView } from '../context/AppViewContext'
 import { getPatient } from '../api/patients'
 import { createDocument, listDocumentsByPatient } from '../api/documents'
 import { listSessionsByPatient } from '../api/sessions'
-import { listPatientFiles, getPatientFileBlob } from '../api/patientFiles'
+import { listPatientFiles } from '../api/patientFiles'
+import { gatherPatientSources, fitSourcesToBudget, formatSources } from '../api/patientSources'
 import { generateClinicalDocument } from '../api/documentGeneration'
 import { apiUpload } from '../api/client'
 import { DOCUMENT_TYPE, DOCUMENT_TYPE_CONFIG } from '../constants/documentType'
@@ -357,7 +358,7 @@ export default function CreateClinicalDocumentScreen() {
     // A selected patient file has no pre-extracted text yet — that happens at generate time.
     // So treat any selected file as "has content" for validation purposes.
     const hasSelectedFile = selectedDocIds.some((id) => priorDocs.find((d) => d.id === id)?._kind === 'file')
-    if (!combined.trim() && !hasSelectedFile && !notesText.trim()) {
+    if (!combined.trim() && !hasSelectedFile && !notesText.trim() && !(sessionStats?.count > 0)) {
       setFormError(
         meta.usesPriorDocs
           ? 'נא לבחור לפחות מסמך קודם אחד או להזין תיאור/הקלטה'
@@ -394,51 +395,40 @@ export default function CreateClinicalDocumentScreen() {
     if (!validate()) return
     setIsGenerating(true)
 
-    // Extract text from selected patient files (async, happens before generation)
-    // Uses extension from filePath (UUID path, always correct) — NOT fileName (Hebrew name breaks ext check)
-    const selectedFiles = meta.usesPriorDocs
-      ? priorDocs.filter((d) => selectedDocIds.includes(d.id) && d._kind === 'file')
-      : []
-    const fileTexts = {}
-    const scannedFiles = []  // files that are scanned PDFs with no text layer
-    const failedFiles = []   // { name, reason } — extraction crashed/errored; must be shown to the user
-    for (const f of selectedFiles) {
-      const pathExt = f.filePath.split('.').pop()?.toLowerCase()
-      try {
-        const blob = await getPatientFileBlob(f.filePath, f.fileName)
-        const formData = new FormData()
-        formData.append('file', blob, `document.${pathExt}`)
-        const { text } = await apiUpload('/extract-text', formData)
-        if (text) fileTexts[f.id] = text
-        else scannedFiles.push(f.fileName)
-      } catch (err) {
-        // Check if the error message indicates a scanned PDF
-        if (err.message?.includes('סריקה') || err.message?.includes('scanned')) {
-          scannedFiles.push(f.fileName)
-        } else {
-          failedFiles.push({ name: f.fileName, reason: err.message })
-        }
-        console.error('kai: failed to extract text from patient file', f.fileName, err.message)
-      }
-    }
-
-    // Fetch ALL session Step-1 notes for this patient — auto-included regardless of doc selection.
-    // This is what the clinician wrote in Step 1 of each meeting; it never lives in documents.sourceText.
-    let allSessionNotes = ''
-    let sessionNotesCount = 0
+    // Gather EVERYTHING for this patient, ordered by date: session notes + previous reports
+    // + uploaded Patient Documents (text extracted now). Selection only filters docs/files.
+    let gathered = { sources: [], failed: [], scanned: [], counts: { sessions: 0, documents: 0, files: 0 } }
     if (meta.usesPriorDocs && selectedPatientId) {
       try {
-        const loaded = await loadAllSessionNotes(selectedPatientId, priorDocs.filter((d) => d._kind !== 'file'))
-        allSessionNotes = loaded.text
-        sessionNotesCount = loaded.count
+        gathered = await gatherPatientSources({
+          patientId: selectedPatientId,
+          docs: priorDocs.filter((d) => d._kind !== 'file'),
+          files: priorDocs.filter((d) => d._kind === 'file'),
+          selectedIds: new Set(selectedDocIds),
+        })
       } catch (err) {
-        console.error('kai: failed to load session notes', err)
+        console.error('kai: failed to gather patient sources', err)
+        setFormError(`שגיאה בטעינת חומרי המטופל/ת: ${err.message}`)
+        setIsGenerating(false)
+        return
       }
     }
+    const failedFiles = gathered.failed
+    const scannedFiles = gathered.scanned
+    const fitted = fitSourcesToBudget(gathered.sources)
+    const sessionNotesCount = gathered.counts.sessions
+    const sourceCount = fitted.length
+    const sourceLabels = fitted.map((x) => x.label)
 
-    // Build combined text — may be empty if all files are scanned and no manual notes
-    const combinedSourceText = buildCombinedSourceText(fileTexts, allSessionNotes)
-    console.log(`kai: sourceText built — ${combinedSourceText.length} chars, sessionNotes=${allSessionNotes.length} chars (${sessionNotesCount} entries)`)
+    const parts = []
+    if (fitted.length > 0) parts.push(formatSources(fitted))
+    if (notesText.trim()) parts.push(`--- הערות / תיאור מהקלינאית ---\n${notesText.trim()}`)
+    const combinedSourceText = parts.join('\n\n')
+    console.log(
+      `kai: sourceText built — ${combinedSourceText.length} chars from ${sourceCount} sources ` +
+      `(sessions=${gathered.counts.sessions}, documents=${gathered.counts.documents}, files=${gathered.counts.files}); ` +
+      `truncated=${fitted.filter((x) => x.truncated).length}`,
+    )
     if (!combinedSourceText.trim()) {
       if (failedFiles.length > 0) {
         setFormError(
@@ -476,6 +466,7 @@ export default function CreateClinicalDocumentScreen() {
     try {
       const ctx = patient ? { ageRange: patient.ageRange, treatmentArea: patient.treatmentArea } : {}
       if (sessionNotesCount > 0) ctx.sessionCount = sessionNotesCount
+      if (sourceCount > 0) { ctx.sourceCount = sourceCount; ctx.sourceLabels = sourceLabels }
       if (docType === DOCUMENT_TYPE.SERIES_SUMMARY) {
         ctx.seriesAudience = seriesAudience
         if (seriesAudience === 'other') ctx.audienceOtherText = audienceOtherText.trim()
