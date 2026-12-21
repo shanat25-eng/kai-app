@@ -19,6 +19,7 @@ import { useAuth } from '../context/AuthContext'
 import { useAppView } from '../context/AppViewContext'
 import { getPatient } from '../api/patients'
 import { createDocument, listDocumentsByPatient } from '../api/documents'
+import { listSessionsByPatient } from '../api/sessions'
 import { listPatientFiles, getPatientFileBlob } from '../api/patientFiles'
 import { generateClinicalDocument } from '../api/documentGeneration'
 import { apiUpload } from '../api/client'
@@ -88,6 +89,46 @@ const DOC_META = {
   },
 }
 
+// Builds a 2-sentence notes pre-fill from existing clinical documents.
+// Returns '' when there is nothing useful to show (no sessions, no sections).
+function buildAutoFillNotes(docs) {
+  const sessions = docs.filter((d) => d.documentType === DOCUMENT_TYPE.SESSION_SUMMARY)
+  const parts = []
+  if (sessions.length > 0) parts.push(`${sessions.length} מפגשים`)
+  const newest = docs[docs.length - 1]
+  const insightSection = newest?.sections?.find((s) =>
+    ['clinicalSummary', 'progressDescription', 'progressWithExamples'].includes(s.key),
+  )
+  const insightText = insightSection?.text?.trim()
+  if (insightText && !insightText.startsWith('לא נמצא מידע')) {
+    const excerpt = insightText.replace(/\n+/g, ' ').slice(0, 120).trim()
+    if (excerpt) parts.push(excerpt)
+  }
+  return parts.join('. ')
+}
+
+// Loads ALL session Step-1 notes for a patient, with diagnostics.
+// Falls back to the saved session-summary document text when a session's raw notes are empty.
+async function loadAllSessionNotes(patientId, docs = []) {
+  const sessions = await listSessionsByPatient(patientId)
+  const withText = sessions.filter((s) => s.sourceText?.trim())
+  console.log(`kai: sessions for patient ${patientId} — ${sessions.length} found, ${withText.length} with sourceText, ${sessions.length - withText.length} empty`)
+  const parts = withText.map(
+    (s) => `--- מפגש ${formatDate(s.sessionDate)} (פרטי מפגש, שלב 1) ---\n${s.sourceText.trim()}`,
+  )
+  // Fallback: session-summary documents linked to sessions with no raw notes
+  const emptyIds = new Set(sessions.filter((s) => !s.sourceText?.trim()).map((s) => s.id))
+  for (const d of docs) {
+    if (d.documentType !== DOCUMENT_TYPE.SESSION_SUMMARY) continue
+    if (d.sessionId && !emptyIds.has(d.sessionId)) continue
+    const t = (d.finalText || d.generatedText || '').trim()
+    if (t) parts.push(`--- סיכום מפגש ${formatDate(d.createdAt)} (פרטי מפגש, שלב 1) ---\n${t}`)
+  }
+  const text = parts.join('\n\n')
+  console.log(`kai: session notes loaded — ${parts.length} entries, ${text.length} chars`)
+  return { text, count: parts.length }
+}
+
 export default function CreateClinicalDocumentScreen() {
   const { clinician } = useAuth()
   const {
@@ -121,6 +162,7 @@ export default function CreateClinicalDocumentScreen() {
   const [seriesAudience, setSeriesAudience] = useState('continuation')
   const [audienceOtherText, setAudienceOtherText] = useState('')
   const [scanHint, setScanHint] = useState(false) // true when files were scanned PDFs with no text layer
+  const [autoFilled, setAutoFilled] = useState(false) // true when form was pre-filled from existing docs
 
   const [isRecording, setIsRecording] = useState(false)
   const [isTranscribing, setIsTranscribing] = useState(false)
@@ -173,20 +215,34 @@ export default function CreateClinicalDocumentScreen() {
         setSelectedDocIds(merged.map((d) => d.id))
 
         // Restore form state saved before a session-expiry logout
+        let hasRestoredState = false
         try {
           const raw = localStorage.getItem(`kai_pending_${selectedPatientId}`)
           if (raw) {
             const saved = JSON.parse(raw)
             if (Date.now() - saved.savedAt < 24 * 60 * 60 * 1000) {
               if (Array.isArray(saved.selectedDocIds)) setSelectedDocIds(saved.selectedDocIds)
-              if (saved.notesText)        setNotesText(saved.notesText)
-              if (saved.seriesAudience)   setSeriesAudience(saved.seriesAudience)
+              if (saved.notesText)         setNotesText(saved.notesText)
+              if (saved.seriesAudience)    setSeriesAudience(saved.seriesAudience)
               if (saved.audienceOtherText) setAudienceOtherText(saved.audienceOtherText)
-              if (saved.checkedPoints)    setCheckedPoints(saved.checkedPoints)
+              if (saved.checkedPoints)     setCheckedPoints(saved.checkedPoints)
+              hasRestoredState = true
             }
             localStorage.removeItem(`kai_pending_${selectedPatientId}`)
           }
         } catch {}
+
+        // Auto-fill from clinical docs when loading fresh (no saved state, not auto-mode)
+        if (!cancelled && !hasRestoredState && !isAutoMode && meta.usesPriorDocs && docs.length > 0) {
+          const autoNotes = buildAutoFillNotes(docs)
+          if (autoNotes) {
+            setNotesText(autoNotes)
+            const allChecked = {}
+            for (const item of meta.checklist) allChecked[item.key] = true
+            setCheckedPoints(allChecked)
+            setAutoFilled(true)
+          }
+        }
 
         // Auto-mode: immediately generate from existing docs
         if (isAutoMode && !cancelled) {
@@ -212,6 +268,14 @@ export default function CreateClinicalDocumentScreen() {
           setIsGenerating(true)
           try {
             const sourceParts = []
+            let autoSessionCount = 0
+            try {
+              const loaded = await loadAllSessionNotes(selectedPatientId, docs)
+              if (loaded.text) sourceParts.push(loaded.text)
+              autoSessionCount = loaded.count
+            } catch (err) {
+              console.error('kai: failed to load session notes (auto mode)', err)
+            }
             for (const d of assessments) {
               sourceParts.push(`--- אבחון ראשוני (${formatDate(d.createdAt)}) ---\n${d.finalText || d.generatedText || ''}`)
             }
@@ -222,7 +286,7 @@ export default function CreateClinicalDocumentScreen() {
             const result = await generateClinicalDocument({
               documentType: DOCUMENT_TYPE.CONTINUATION_REQUEST,
               sourceText: sourceParts.join('\n\n'),
-              patientContext: p ? { ageRange: p.ageRange, treatmentArea: p.treatmentArea } : undefined,
+              patientContext: p ? { ageRange: p.ageRange, treatmentArea: p.treatmentArea, sessionCount: autoSessionCount || undefined } : undefined,
             })
             if (!cancelled) {
               setDraft(result)
@@ -256,8 +320,10 @@ export default function CreateClinicalDocumentScreen() {
     setFormError(null)
   }
 
-  function buildCombinedSourceText(fileTexts = {}) {
+  function buildCombinedSourceText(fileTexts = {}, allSessionNotes = '') {
     const parts = []
+    // Always prepend ALL session Step-1 notes (auto-included, no manual selection needed)
+    if (allSessionNotes) parts.push(allSessionNotes)
     if (meta.usesPriorDocs && selectedDocIds.length > 0) {
       const chosen = priorDocs.filter((d) => selectedDocIds.includes(d.id))
       for (const d of chosen) {
@@ -266,7 +332,8 @@ export default function CreateClinicalDocumentScreen() {
           if (text) parts.push(`--- קובץ: ${d.fileName} ---\n${text}`)
         } else {
           const typeLabel = DOCUMENT_TYPE_CONFIG[d.documentType]?.label ?? d.documentType
-          parts.push(`--- ${typeLabel} (${formatDate(d.createdAt)}) ---\n${d.finalText || d.generatedText || ''}`)
+          const docText = d.finalText || d.generatedText || ''
+          if (docText) parts.push(`--- ${typeLabel} (${formatDate(d.createdAt)}) ---\n${docText}`)
         }
       }
     }
@@ -343,8 +410,23 @@ export default function CreateClinicalDocumentScreen() {
       }
     }
 
+    // Fetch ALL session Step-1 notes for this patient — auto-included regardless of doc selection.
+    // This is what the clinician wrote in Step 1 of each meeting; it never lives in documents.sourceText.
+    let allSessionNotes = ''
+    let sessionNotesCount = 0
+    if (meta.usesPriorDocs && selectedPatientId) {
+      try {
+        const loaded = await loadAllSessionNotes(selectedPatientId, priorDocs.filter((d) => d._kind !== 'file'))
+        allSessionNotes = loaded.text
+        sessionNotesCount = loaded.count
+      } catch (err) {
+        console.error('kai: failed to load session notes', err)
+      }
+    }
+
     // Build combined text — may be empty if all files are scanned and no manual notes
-    const combinedSourceText = buildCombinedSourceText(fileTexts)
+    const combinedSourceText = buildCombinedSourceText(fileTexts, allSessionNotes)
+    console.log(`kai: sourceText built — ${combinedSourceText.length} chars, sessionNotes=${allSessionNotes.length} chars (${sessionNotesCount} entries)`)
     if (!combinedSourceText.trim()) {
       if (scannedFiles.length > 0) {
         setScanHint(true)   // show amber inline hint, not a scary red error
@@ -372,6 +454,7 @@ export default function CreateClinicalDocumentScreen() {
     })
     try {
       const ctx = patient ? { ageRange: patient.ageRange, treatmentArea: patient.treatmentArea } : {}
+      if (sessionNotesCount > 0) ctx.sessionCount = sessionNotesCount
       if (docType === DOCUMENT_TYPE.SERIES_SUMMARY) {
         ctx.seriesAudience = seriesAudience
         if (seriesAudience === 'other') ctx.audienceOtherText = audienceOtherText.trim()
@@ -657,6 +740,13 @@ export default function CreateClinicalDocumentScreen() {
             </p>
           </div>
 
+          {autoFilled && (
+            <div className="flex items-center justify-between gap-3 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-800">
+              <span>מולא אוטומטית מהטיפולים הקודמים — אנא אמתי וערכי לפני יצירת הטיוטה.</span>
+              <button type="button" onClick={() => setAutoFilled(false)} className="font-bold text-blue-500 hover:text-blue-700">×</button>
+            </div>
+          )}
+
           <div className="grid gap-5 lg:grid-cols-[1fr_270px] lg:items-start">
             <div className="space-y-4">
               {meta.usesPriorDocs && (
@@ -777,14 +867,14 @@ export default function CreateClinicalDocumentScreen() {
               </div>
 
               <div>
-                {/* Scanned-files hint — shown instead of red error when PDFs have no text layer */}
+                {/* Hint shown when files can't be read (scanned PDFs, unreadable Word) */}
                 {scanHint && !notesText.trim() && (
                   <div className="mb-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3">
                     <p className="text-sm font-semibold text-amber-800">
-                      המסמכים שבחרת הם סריקות — אני עדיין לא קוראת סריקות אוטומטית.
+                      לא הצלחתי לקרוא את הקבצים שבחרת (סריקה או Word לא נתמך).
                     </p>
                     <p className="mt-1 text-sm text-amber-700">
-                      ↓ כתבי משפט אחד כאן ואני אצור טיוטה
+                      ↓ העתיקי-הדביקי את הטקסט, או כתבי תיאור קצר — ואני אצור טיוטה
                     </p>
                   </div>
                 )}

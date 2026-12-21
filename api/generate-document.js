@@ -138,6 +138,11 @@ export default async function handler(req, res) {
   }
 
   const trimmed = sourceText.trim()
+
+  const sessionCount = Number(patientContext?.sessionCount) || 0
+  const sessionRule = sessionCount > 0
+    ? `\n\nחשוב מאוד: בחומר המקור מצורפים ${sessionCount} מפגשי טיפול עם הערות הקלינאית (מסומנים "פרטי מפגש, שלב 1"). אסור לכתוב "${MISSING_FALLBACK}" בסעיפים המבוססים על המפגשים (מטרות, מה השתפר, מה עדיין לא הושג, פיענוח המלצות, התקדמות, פערים, רקע). חובה לחלץ מההערות דוגמאות קונקרטיות — מה הילד/ה עשה/אמר/הצליח/התקשה, ובאילו מפגשים. אם ההערות דלות — סכמי במילים שלהן את מה שכן כתוב, ואל תכתבי שאין מידע. רק סעיפים שדורשים מידע שאינו מופיע כלל (למשל המלצת הקלינאית, המלצות לוועדה) רשאים להיות ריקים.`
+    : ''
   const validation = validateTranscript(trimmed)
 
   const contextLines = []
@@ -146,6 +151,9 @@ export default async function handler(req, res) {
   const userMessage =
     (contextLines.length > 0 ? `פרטי רקע כלליים (לא מזהים):\n${contextLines.join(' | ')}\n\n` : '') +
     `חומר המקור מהקלינאית:\n${trimmed}`
+
+  console.log(`kai: generate-document type=${documentType} sessionCount=${sessionCount} sourceChars=${trimmed.length} sessionMarkerPresent=${trimmed.includes('פרטי מפגש, שלב 1')}`)
+  console.log(`kai: prompt user-message length=${userMessage.length} first500=${JSON.stringify(userMessage.slice(0, 500))}`)
 
   try {
     const resp = await fetch('https://api.openai.com/v1/chat/completions', {
@@ -159,7 +167,7 @@ export default async function handler(req, res) {
         temperature: 0.25,
         response_format: { type: 'json_object' },
         messages: [
-          { role: 'system', content: buildSystemPrompt(template) },
+          { role: 'system', content: buildSystemPrompt(template) + sessionRule },
           { role: 'user', content: userMessage },
         ],
       }),
@@ -193,6 +201,8 @@ export default async function handler(req, res) {
         text: val,
       }
     })
+
+    console.log(`kai: generate-document result fallbackSections=${sections.filter((x) => x.text === MISSING_FALLBACK).map((x) => x.key).join(',') || 'none'}`)
 
     const generatedText = sections
       .map((s) => `${s.label}\n${'-'.repeat(Math.max(s.label.length, 3))}\n${s.text}`)
