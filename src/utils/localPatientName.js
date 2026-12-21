@@ -61,6 +61,24 @@ export function getLocalPatientName(displayCode) {
   }
 }
 
+// True when details WERE saved in an earlier browser session but can't be read now
+// (the encryption key lives only for one browser session) — they would be overwritten by the next save.
+export async function hasUnreadableLocalDetails(displayCode) {
+  if (!displayCode) return false
+  try {
+    const raw = localStorage.getItem(PREFIX + displayCode)
+    if (!raw) return false
+    try {
+      JSON.parse(await decryptFromStorage(raw))
+      return false
+    } catch {
+      try { JSON.parse(raw); return false } catch { return true }
+    }
+  } catch {
+    return false
+  }
+}
+
 // Removes all kai:localdetails:* and kai:localname:* entries — called on logout
 export function clearAllLocalPatientData() {
   try {
@@ -90,6 +108,7 @@ function _empty() {
     motherName: '',
     fatherName: '',
     parentNames: '',
+    phone: '',
     referralSource: '',
     hearingTestDate: '',
     hearingTestResult: '',

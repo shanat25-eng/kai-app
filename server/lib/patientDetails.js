@@ -16,6 +16,8 @@ Return exactly this JSON:
   "healthFund": { "value": "one of: כללית, מכבי, מאוחדת, לאומית, or empty", "evidence": "" },
   "motherName": { "value": "", "evidence": "" },
   "fatherName": { "value": "", "evidence": "" },
+  "phone":      { "value": "phone number as written, digits and dashes only", "evidence": "" },
+  "address":    { "value": "street, house number, city as written", "evidence": "" },
   "conflict": ""
 }
 
@@ -76,6 +78,8 @@ export async function extractPatientDetails(text, apiKey) {
     healthFund: field(p.healthFund),
     motherName: field(p.motherName),
     fatherName: field(p.fatherName),
+    phone: field(p.phone),
+    address: field(p.address),
     conflict: String(p.conflict ?? '').trim(),
   }
   out.idNumber.value = out.idNumber.value.replace(/\D/g, '').slice(0, 9)

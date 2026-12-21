@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Check, FileSearch, Loader2, TriangleAlert, UserRound } from 'lucide-react'
-import { getLocalPatientDetails, setLocalPatientDetails } from '../../utils/localPatientName'
+import { getLocalPatientDetails, setLocalPatientDetails, hasUnreadableLocalDetails } from '../../utils/localPatientName'
 import { listDocumentsByPatient } from '../../api/documents'
 import { listPatientFiles } from '../../api/patientFiles'
 import { gatherPatientSources, formatSources } from '../../api/patientSources'
@@ -18,6 +18,8 @@ const FIELDS = [
   { key: 'healthFund', label: 'קופת חולים' },
   { key: 'motherName', label: 'שם האם' },
   { key: 'fatherName', label: 'שם האב' },
+  { key: 'phone', label: 'טלפון' },
+  { key: 'address', label: 'כתובת' },
 ]
 
 function calcAge(ddmmyyyy) {
@@ -48,10 +50,12 @@ export default function PatientHeaderDetails({ patient, documentId, overrides, o
   const [error, setError] = useState(null)
   const [proposal, setProposal] = useState(null) // { conflict, rows: [{key,label,value,evidence,valid,cardValue,include}] }
   const [savedToCard, setSavedToCard] = useState(false)
+  const [unreadable, setUnreadable] = useState(false)
 
   useEffect(() => {
     let cancelled = false
     getLocalPatientDetails(patient?.displayCode).then((d) => { if (!cancelled) setCard(d) })
+    hasUnreadableLocalDetails(patient?.displayCode).then((u) => { if (!cancelled) setUnreadable(u) })
     return () => { cancelled = true }
   }, [patient?.displayCode])
 
@@ -103,8 +107,10 @@ export default function PatientHeaderDetails({ patient, documentId, overrides, o
     for (const r of proposal.rows) if (r.include && r.value.trim()) picked[r.key] = r.value.trim()
     onOverridesChange({ ...overrides, ...picked })
     if (alsoSaveToCard && patient?.displayCode) {
-      await setLocalPatientDetails(patient.displayCode, { ...card, ...picked })
-      setCard((c) => ({ ...c, ...picked }))
+      const fresh = await getLocalPatientDetails(patient.displayCode) // never merge into a stale copy
+      await setLocalPatientDetails(patient.displayCode, { ...fresh, ...picked })
+      setCard({ ...fresh, ...picked })
+      setUnreadable(false)
       setSavedToCard(true)
     }
     setProposal(null)
@@ -149,6 +155,12 @@ export default function PatientHeaderDetails({ patient, documentId, overrides, o
       <p className="mt-2 text-xs text-slate-400">
         הפרטים נשמרים בדפדפן בלבד (מוצפנים) ואינם נשמרים בענן. הם מופיעים בכותרת של קובץ ה-Word/PDF.
       </p>
+      {unreadable && (
+        <p className="mt-2 flex items-start gap-1 text-xs text-amber-700">
+          <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          בכרטיס המטופל נשמרו פרטים בסשן קודם של הדפדפן, אך הם אינם קריאים עכשיו (מפתח ההצפנה נמחק בסגירת הדפדפן). לכן הם לא מופיעים בכותרת. שמירה בכרטיס תחליף אותם.
+        </p>
+      )}
       {savedToCard && (
         <p className="mt-1 flex items-center gap-1 text-xs text-success-700">
           <Check className="h-3.5 w-3.5" aria-hidden="true" /> נשמר בכרטיס המטופל (מקומי, עד היציאה מהמערכת).

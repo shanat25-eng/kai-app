@@ -33,17 +33,17 @@ function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinic
 
   const hearingStr = [d.hearingTestDate, d.hearingTestResult].filter(Boolean).join(' ') || null
   const ageStr = calcAgeForExport(d.birthDate)
-  const parentStr = (() => {
-    const m = d.motherName?.trim()
-    const f = d.fatherName?.trim()
-    if (m && f) return `אם: ${m} | אב: ${f}`
-    if (m) return `אם: ${m}`
-    if (f) return `אב: ${f}`
-    return d.parentNames?.trim() || null
-  })()
+  const BLANK = '____'
+  const hasMF = Boolean(d.motherName?.trim() || d.fatherName?.trim())
 
+  // Always prints the row — an empty value shows ____ so the clinician can fill it by hand.
   function infoLine(label, value) {
-    if (!value) return ''
+    const v = value && String(value).trim() ? escapeHtml(value) : BLANK
+    return `<tr><td class="il"><strong>${label}:</strong></td><td class="iv">${v}</td></tr>`
+  }
+  // Optional rows (only when they have content)
+  function optLine(label, value) {
+    if (!value || !String(value).trim()) return ''
     return `<tr><td class="il"><strong>${label}:</strong></td><td class="iv">${escapeHtml(value)}</td></tr>`
   }
 
@@ -53,14 +53,18 @@ function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinic
     infoLine('תאריך לידה', d.birthDate),
     infoLine('גיל', ageStr),
     infoLine('קופת חולים', d.healthFund),
-    infoLine('תקופת טיפול', treatmentPeriod),
-    infoLine('קבוצת גיל', patient?.ageRange),
-    infoLine('תחום טיפול', patient?.treatmentArea),
-    infoLine('שמות הורים', parentStr),
-    infoLine('גורם מפנה', d.referralSource),
+    // legacy single "parent names" field is shown only when mother/father were never filled
+    !hasMF && d.parentNames?.trim() ? infoLine('שמות הורים', d.parentNames) : '',
+    hasMF || !d.parentNames?.trim() ? infoLine('שם האם', d.motherName) : '',
+    hasMF || !d.parentNames?.trim() ? infoLine('שם האב', d.fatherName) : '',
+    infoLine('טלפון', d.phone),
     infoLine('כתובת', d.address),
-    infoLine('סוג מסגרת', d.frameworkType),
-    infoLine('בדיקת שמיעה', hearingStr),
+    infoLine('תקופת טיפול', treatmentPeriod),
+    optLine('קבוצת גיל', patient?.ageRange),
+    optLine('תחום טיפול', patient?.treatmentArea),
+    optLine('גורם מפנה', d.referralSource),
+    optLine('סוג מסגרת', d.frameworkType),
+    optLine('בדיקת שמיעה', hearingStr),
   ].filter(Boolean).join('\n')
 
   const sectionsHtml = (doc.sections ?? [])
