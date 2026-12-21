@@ -20,8 +20,9 @@ const SERIES_SYSTEM = `את מלאכית, עוזרת ה-AI של k.ai לקלינ�
 export default async function handler(req, res) {
   if (req.method !== 'POST') return res.status(405).json({ error: 'Method not allowed' })
 
-  const authError = await requireAuthenticatedUser(req, res)
-  if (authError) return
+  // returns the user on success, or null after already sending 401/503 itself
+  const authUser = await requireAuthenticatedUser(req, res)
+  if (!authUser) return
 
   const { helpType, sectionText, sectionLabel, allSectionsText, documentType, seriesAudience, audienceOtherText } = req.body ?? {}
   if (!helpType || !sectionText?.trim()) {
@@ -97,6 +98,7 @@ ${allSectionsText ? `\nהקשר המסמך:\n${allSectionsText}\n` : ''}
   try {
     const resp = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
+      signal: AbortSignal.timeout(45000),
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
@@ -124,6 +126,7 @@ ${allSectionsText ? `\nהקשר המסמך:\n${allSectionsText}\n` : ''}
     return res.status(200).json({ [responseKey]: parsed[responseKey] ?? [] })
   } catch (err) {
     console.error('angel-help error:', err)
+    if (err?.name === 'TimeoutError') return res.status(504).json({ error: 'ה-AI לא הגיב בזמן' })
     return res.status(500).json({ error: 'שגיאה פנימית' })
   }
 }

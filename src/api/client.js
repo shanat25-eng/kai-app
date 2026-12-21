@@ -3,6 +3,20 @@
 import { supabase } from './supabaseClient'
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api'
+const REQUEST_TIMEOUT_MS = 90_000 // no spinner may run forever
+
+function timeoutSignal(extra) {
+  const t = AbortSignal.timeout(REQUEST_TIMEOUT_MS)
+  return extra && AbortSignal.any ? AbortSignal.any([t, extra]) : t
+}
+
+function networkError(url, err) {
+  console.error(`kai: network error → ${url}`, err)
+  if (err?.name === 'TimeoutError') {
+    return new Error('השרת לא הגיב בזמן (יותר מ-90 שניות). נסי שוב; אם זה חוזר — פני לתמיכה.')
+  }
+  return new Error(`שגיאת רשת (${err.message}) — השרת לא זמין. בדקי חיבור אינטרנט.`)
+}
 
 async function getAuthHeaders() {
   const { data } = await supabase.auth.getSession()
@@ -25,6 +39,7 @@ export async function apiRequest(path, options = {}) {
     try {
       response = await fetch(url, {
         ...options,
+        signal: timeoutSignal(options.signal),
         headers: {
           'Content-Type': 'application/json',
           ...authHeaders,
@@ -32,8 +47,7 @@ export async function apiRequest(path, options = {}) {
         },
       })
     } catch (networkErr) {
-      console.error(`kai: network error → ${url}`, networkErr)
-      throw new Error(`שגיאת רשת (${networkErr.message}) — השרת לא זמין. בדקי חיבור אינטרנט.`)
+      throw networkError(url, networkErr)
     }
 
     if (response.status === 401 && !isRetry) {
@@ -65,12 +79,12 @@ export async function apiUpload(path, formData) {
     try {
       response = await fetch(url, {
         method: 'POST',
+        signal: timeoutSignal(),
         headers: authHeaders,
         body: formData,
       })
     } catch (networkErr) {
-      console.error(`kai: network error → ${url}`, networkErr)
-      throw new Error(`שגיאת רשת (${networkErr.message}) — השרת לא זמין.`)
+      throw networkError(url, networkErr)
     }
 
     if (response.status === 401 && !isRetry) {
