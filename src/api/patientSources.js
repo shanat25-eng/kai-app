@@ -1,11 +1,9 @@
 // Gathers EVERYTHING we know about a patient into one ordered, size-budgeted source text:
 //   • session Step-1 notes (sessions.source_text)
 //   • previous reports / summaries (documents)
-//   • uploaded Patient Documents (files → text extracted via /extract-text)
+//   • documents the clinician picked from her computer (text read locally, kept in memory only)
 // Used by report generation and by Angel Help so both read the same material.
 import { listSessionsByPatient } from './sessions'
-import { getPatientFileBlob } from './patientFiles'
-import { apiUpload } from './client'
 import { DOCUMENT_TYPE, DOCUMENT_TYPE_CONFIG } from '../constants/documentType'
 import { formatDate } from '../utils/formatDate'
 
@@ -14,21 +12,11 @@ export const SOURCE_CHAR_BUDGET = 120_000
 // Vercel serverless functions reject request bodies above 4.5MB.
 const MAX_EXTRACT_BYTES = 4.4 * 1024 * 1024
 
-const fileTextCache = new Map() // fileId → extracted text (session-lifetime)
-
+// Patient documents are never stored by the app: the text was read in the browser when the clinician picked
+// the file (see localDocuments.js) and is passed in as `f.text`.
 async function extractFileText(f) {
-  if (fileTextCache.has(f.id)) return fileTextCache.get(f.id)
-  const ext = f.filePath.split('.').pop()?.toLowerCase()
-  const blob = await getPatientFileBlob(f.filePath, f.fileName)
-  if (blob.size > MAX_EXTRACT_BYTES) {
-    throw new Error(`הקובץ גדול מדי לקריאה אוטומטית (${(blob.size / 1048576).toFixed(1)}MB, מקסימום 4.4MB). כווצי אותו או פצלי לשני קבצים.`)
-  }
-  const fd = new FormData()
-  fd.append('file', blob, `document.${ext}`)
-  const { text } = await apiUpload('/extract-text', fd)
-  if (!text) throw new Error('לא נמצא טקסט בקובץ')
-  fileTextCache.set(f.id, text)
-  return text
+  if (typeof f.text === 'string' && f.text.trim()) return f.text
+  throw new Error('לא נמצא טקסט בקובץ')
 }
 
 async function mapLimit(items, limit, fn) {

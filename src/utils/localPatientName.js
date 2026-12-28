@@ -5,6 +5,8 @@
 // re-encrypted on the next write.
 
 import { encryptForStorage, decryptFromStorage } from './localEncryption'
+import { registerKnownIdentifiers, clearKnownIdentifiers } from './redact'
+import { clearLocalDocuments } from '../api/localDocuments'
 
 const PREFIX = 'kai:localdetails:'
 const LEGACY_PREFIX = 'kai:localname:'
@@ -25,6 +27,7 @@ export async function getLocalPatientDetails(displayCode) {
         // Fall back to legacy plaintext JSON
         parsed = JSON.parse(raw)
       }
+      registerKnownIdentifiers(parsed) // so the AI-bound redaction knows this patient's names
       return { ..._empty(), ...parsed }
     }
     // Migrate legacy name-only entry
@@ -37,6 +40,7 @@ export async function getLocalPatientDetails(displayCode) {
 
 export async function setLocalPatientDetails(displayCode, details) {
   if (!displayCode) return
+  registerKnownIdentifiers(details)
   try {
     const encrypted = await encryptForStorage(JSON.stringify(details))
     localStorage.setItem(PREFIX + displayCode, encrypted)
@@ -81,6 +85,8 @@ export async function hasUnreadableLocalDetails(displayCode) {
 
 // Removes all kai:localdetails:* and kai:localname:* entries — called on logout
 export function clearAllLocalPatientData() {
+  clearKnownIdentifiers()
+  clearLocalDocuments()
   try {
     const keysToRemove = []
     for (let i = 0; i < localStorage.length; i++) {

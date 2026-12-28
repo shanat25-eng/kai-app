@@ -1,10 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, FileSearch, Loader2, TriangleAlert, UserRound } from 'lucide-react'
 import { getLocalPatientDetails, setLocalPatientDetails, hasUnreadableLocalDetails } from '../../utils/localPatientName'
-import { listDocumentsByPatient } from '../../api/documents'
-import { listPatientFiles } from '../../api/patientFiles'
-import { gatherPatientSources, formatSources } from '../../api/patientSources'
-import { extractPatientDetailsFromText } from '../../api/documentGeneration'
+import { listLocalDocuments, LOCAL_DOC_ACCEPT } from '../../api/localDocuments'
+import { extractTextLocally, NeedsManualEntry } from '../../utils/localText'
+import { extractDetailsLocally } from '../../utils/localDetails'
 
 // Patient details that appear in the printed/exported report header.
 // Source of truth = the patient card (kept encrypted in THIS browser only — never in Supabase).
@@ -36,14 +35,6 @@ function calcAge(ddmmyyyy) {
   return months === 0 ? `${years} שנים` : `${years} שנים ו-${months} חודשים`
 }
 
-// Details (usually at the top, signature at the bottom) — keep the head and tail of every source.
-function headAndTail(sources) {
-  return sources.map((s) => ({
-    ...s,
-    text: s.text.length > 4500 ? `${s.text.slice(0, 3500)}\n[...]\n${s.text.slice(-1000)}` : s.text,
-  }))
-}
-
 export default function PatientHeaderDetails({ patient, documentId, overrides, onOverridesChange }) {
   const [card, setCard] = useState(null)
   const [isReading, setIsReading] = useState(false)
@@ -51,6 +42,7 @@ export default function PatientHeaderDetails({ patient, documentId, overrides, o
   const [proposal, setProposal] = useState(null) // { conflict, rows: [{key,label,value,evidence,valid,cardValue,include}] }
   const [savedToCard, setSavedToCard] = useState(false)
   const [unreadable, setUnreadable] = useState(false)
+  const pickRef = useRef(null)
 
   useEffect(() => {
     let cancelled = false
@@ -59,18 +51,34 @@ export default function PatientHeaderDetails({ patient, documentId, overrides, o
     return () => { cancelled = true }
   }, [patient?.displayCode])
 
-  async function handleReadFromDocuments() {
+  async function handleReadFromDocuments(pickedFiles) {
     setIsReading(true)
     setError(null)
     setSavedToCard(false)
     try {
-      const [docs, files] = await Promise.all([listDocumentsByPatient(patient.id), listPatientFiles(patient.id)])
-      const gathered = await gatherPatientSources({ patientId: patient.id, docs, files, excludeDocId: documentId })
-      if (gathered.sources.length === 0) {
-        setError('לא נמצאו מסמכים או הערות מפגש לקרוא מהם. אפשר להעלות מסמכים בכרטיס המטופל.')
+      // Everything below happens in THIS browser: no text from the documents is sent to the AI service or to our server.
+      // Documents are not stored: use what she picked now + what is already in memory this session. Picked files are discarded.
+      const sources = listLocalDocuments(patient.id).map((d) => ({ label: d.fileName, text: d.text }))
+      const manual = []
+      for (const f of pickedFiles ?? []) {
+        try {
+          const text = await extractTextLocally(f, f.name)
+          if (text) sources.push({ label: f.name, text })
+        } catch (err) {
+          manual.push(f.name)
+          if (!(err instanceof NeedsManualEntry)) console.error('kai: local read failed', err?.name)
+        }
+      }
+      if (sources.length === 0 && manual.length === 0) {
+        setError('לא נבחרו מסמכים. בחרי קובץ Word, טקסט או PDF עם טקסט, או מלאי ידנית.')
         return
       }
-      const result = await extractPatientDetailsFromText(formatSources(headAndTail(gathered.sources)))
+      if (sources.length === 0) {
+        setError('המסמכים הם סריקות או תמונות, ואינם נקראים אוטומטית (מטעמי פרטיות הם לא נשלחים לשירות חיצוני). אפשר למלא את הפרטים ידנית.')
+        return
+      }
+      const gathered = { failed: manual, scanned: [] }
+      const result = extractDetailsLocally(sources)
       const merged = { ...card, ...overrides }
       const rows = FIELDS.map(({ key, label }) => {
         const f = result[key] ?? {}
@@ -92,7 +100,7 @@ export default function PatientHeaderDetails({ patient, documentId, overrides, o
       setProposal({ conflict: result.conflict ?? '', rows, failed: gathered.failed.length + gathered.scanned.length })
     } catch (err) {
       console.error('kai: reading patient details from documents failed', err)
-      setError(`לא הצלחתי לקרוא פרטים מהמסמכים: ${err.message}`)
+      setError('לא הצלחתי לקרוא פרטים מהמסמכים. אפשר למלא ידנית.')
     } finally {
       setIsReading(false)
     }
@@ -128,7 +136,7 @@ export default function PatientHeaderDetails({ patient, documentId, overrides, o
         </h2>
         <button
           type="button"
-          onClick={handleReadFromDocuments}
+          onClick={() => pickRef.current?.click()}
           disabled={isReading || !patient?.id}
           className="flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-medium text-brand-700 transition-colors hover:bg-brand-100 disabled:opacity-60"
         >
@@ -137,6 +145,14 @@ export default function PatientHeaderDetails({ patient, documentId, overrides, o
         </button>
       </div>
 
+      <input
+        ref={pickRef}
+        type="file"
+        multiple
+        accept={LOCAL_DOC_ACCEPT}
+        className="hidden"
+        onChange={(e) => { const f = [...e.target.files]; e.target.value = ''; if (f.length) handleReadFromDocuments(f) }}
+      />
       <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
         {FIELDS.map(({ key, label }) => {
           const fromDocs = overrides[key] && overrides[key] !== (card?.[key] ?? '')
@@ -176,7 +192,7 @@ export default function PatientHeaderDetails({ patient, documentId, overrides, o
         <div className="mt-4 space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
           <p className="text-sm font-bold text-amber-900">זוהה מהמסמכים — נא לאשר</p>
           <p className="text-xs text-amber-800">
-            בדקי במיוחד ת.ז. ותאריך לידה מול המסמך המקורי. אפשר לערוך את הערך לפני האישור.
+            הקריאה נעשית בדפדפן בלבד, בלי AI ובלי שליחה החוצה. בדקי במיוחד ת.ז. ותאריך לידה מול המסמך המקורי. אפשר לערוך את הערך לפני האישור.
           </p>
           {proposal.conflict && (
             <p className="flex items-start gap-1 text-xs font-medium text-red-700">
@@ -184,7 +200,7 @@ export default function PatientHeaderDetails({ patient, documentId, overrides, o
             </p>
           )}
           {proposal.failed > 0 && (
-            <p className="text-xs text-amber-800">שימי לב: {proposal.failed} קבצים לא נקראו ולכן לא נבדקו.</p>
+            <p className="text-xs text-amber-800">שימי לב: {proposal.failed} קבצים (סריקות, תמונות או קבצים לא נתמכים) לא נקראו ולכן לא נבדקו. אפשר למלא ידנית.</p>
           )}
           {proposal.rows.map((r) => (
             <div key={r.key} className="rounded-lg border border-amber-100 bg-white p-2">

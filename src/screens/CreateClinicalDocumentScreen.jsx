@@ -20,7 +20,8 @@ import { useAppView } from '../context/AppViewContext'
 import { getPatient } from '../api/patients'
 import { createDocument, listDocumentsByPatient } from '../api/documents'
 import { listSessionsByPatient } from '../api/sessions'
-import { listPatientFiles } from '../api/patientFiles'
+import { listLocalDocuments, addLocalDocument, LOCAL_DOC_ACCEPT } from '../api/localDocuments'
+import { extractTextLocally, NeedsManualEntry } from '../utils/localText'
 import { gatherPatientSources, fitSourcesToBudget, formatSources } from '../api/patientSources'
 import { generateClinicalDocument } from '../api/documentGeneration'
 import { apiUpload } from '../api/client'
@@ -31,7 +32,7 @@ import { formatDate } from '../utils/formatDate'
 
 const AUDIO_UPLOAD_EXTENSIONS = ['mp3', 'm4a', 'ogg', 'wav', 'webm']
 const AUDIO_UPLOAD_MAX_BYTES = 25 * 1024 * 1024
-const TEXT_UPLOAD_EXTENSIONS = ['txt', 'pdf', 'docx', 'doc', 'jpg', 'jpeg', 'png', 'webp']
+const TEXT_UPLOAD_EXTENSIONS = ['txt', 'pdf', 'docx']
 const TEXT_UPLOAD_MAX_BYTES = 10 * 1024 * 1024
 
 const DOC_META = {
@@ -178,6 +179,25 @@ export default function CreateClinicalDocumentScreen() {
   const [fileExtractError, setFileExtractError] = useState(null)
   const [uploadedFileName, setUploadedFileName] = useState(null)
   const textFileInputRef = useRef(null)
+  const pickDocsRef = useRef(null)
+  const [pickDocsError, setPickDocsError] = useState(null)
+
+  async function handlePickDocs(fileList) {
+    const files = [...(fileList ?? [])]
+    if (!files.length || !selectedPatientId) return
+    setPickDocsError(null)
+    const errors = []
+    for (const f of files) {
+      try {
+        const entry = await addLocalDocument(selectedPatientId, f)
+        setPriorDocs((prev) => [{ ...entry, _kind: 'file', createdAt: entry.uploadedAt, documentType: '_file' }, ...prev])
+        setSelectedDocIds((prev) => [...prev, entry.id])
+      } catch (err) {
+        errors.push(`${f.name}: ${err.message}`)
+      }
+    }
+    if (errors.length) setPickDocsError(errors.join('\n'))
+  }
 
   useEffect(() => {
     let cancelled = false
@@ -196,8 +216,9 @@ export default function CreateClinicalDocumentScreen() {
           (meta.usesPriorDocs || isAutoMode)
             ? listDocumentsByPatient(selectedPatientId)
             : Promise.resolve([]),
+          // documents are not stored: only the ones she picked in this session (text read in the browser)
           meta.usesPriorDocs
-            ? listPatientFiles(selectedPatientId)
+            ? Promise.resolve(listLocalDocuments(selectedPatientId))
             : Promise.resolve([]),
         ])
         if (cancelled) return
@@ -578,7 +599,7 @@ export default function CreateClinicalDocumentScreen() {
     setUploadedFileName(null)
     const ext = file.name.split('.').pop()?.toLowerCase()
     if (!TEXT_UPLOAD_EXTENSIONS.includes(ext)) {
-      setFileExtractError('סוג קובץ לא נתמך. יש להעלות PDF, תמונה (JPG/PNG) או קובץ txt/docx.')
+      setFileExtractError('אפשר להשתמש רק בקובצי Word (docx), טקסט (txt) ו-PDF עם טקסט. תמונות וסריקות לא נקראות ולא נשלחות.')
       return
     }
     if (file.size > TEXT_UPLOAD_MAX_BYTES) {
@@ -587,17 +608,18 @@ export default function CreateClinicalDocumentScreen() {
     }
     setIsExtractingFile(true)
     try {
-      const formData = new FormData()
-      formData.append('file', file, file.name)
-      const { text } = await apiUpload('/extract-text', formData)
+      // read in the browser: the file is never uploaded
+      const text = await extractTextLocally(file, file.name)
       if (text) {
         setNotesText((prev) => (prev ? `${prev}\n\n${text}` : text))
         setUploadedFileName(file.name)
         setFormError(null)
       }
     } catch (err) {
-      console.error('kai: text extract failed:', err.message, err)
-      setFileExtractError(`שגיאה בחילוץ הטקסט: ${err.message}`)
+      console.error('kai: local text read failed:', err?.name)
+      setFileExtractError(err instanceof NeedsManualEntry
+        ? 'ה-PDF הוא כנראה סריקה (אין בו טקסט). סריקות לא נקראות ולא נשלחות. אפשר להעתיק את הטקסט לקובץ Word או txt.'
+        : 'לא הצלחתי לקרוא את הקובץ. ייתכן שהוא פגום או מוגן בסיסמה.')
     } finally {
       setIsExtractingFile(false)
     }
@@ -795,9 +817,28 @@ export default function CreateClinicalDocumentScreen() {
                       </button>
                     )}
                   </div>
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => pickDocsRef.current?.click()}
+                      className="flex min-h-10 items-center gap-1.5 rounded-lg border border-brand-300 bg-brand-50 px-3 py-2 text-xs font-medium text-brand-700 hover:bg-brand-100"
+                    >
+                      <Upload className="h-3.5 w-3.5" aria-hidden="true" /> בחירת מסמך מהמחשב
+                    </button>
+                    <span className="text-xs text-slate-600">נקרא במכשיר בלבד, לא נשמר ולא עולה לענן.</span>
+                  </div>
+                  {pickDocsError && <p role="alert" className="mb-2 whitespace-pre-line text-xs text-red-600">{pickDocsError}</p>}
+                  <input
+                    ref={pickDocsRef}
+                    type="file"
+                    multiple
+                    accept={LOCAL_DOC_ACCEPT}
+                    className="hidden"
+                    onChange={(e) => { handlePickDocs(e.target.files); e.target.value = '' }}
+                  />
                   {priorDocs.length === 0 ? (
                     <p className="text-xs text-slate-500">
-                      אין עדיין מסמכים שמורים למטופל/ת — אפשר להקליט או להקליד ישירות למטה.
+                      אין עדיין מסמכים — אפשר לבחור מסמך מהמחשב, או להקליט או להקליד ישירות למטה.
                     </p>
                   ) : (
                     <div className="max-h-56 space-y-1.5 overflow-y-auto">
@@ -939,7 +980,7 @@ export default function CreateClinicalDocumentScreen() {
                     className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-60"
                   >
                     <FileText className="h-3.5 w-3.5" />
-                    {isExtractingFile ? 'מחלצת טקסט…' : 'העלאת קובץ (PDF / תמונה / docx)'}
+                    {isExtractingFile ? 'קוראת…' : 'קריאת קובץ מהמחשב (docx / txt / PDF)'}
                   </button>
                   {uploadedFileName && (
                     <span className="text-xs text-success-700">✓ {uploadedFileName}</span>

@@ -18,6 +18,14 @@
 //     ה-Backend של k.ai עצמו (proxy של Vite בפיתוח מקומי).
 
 import { apiRequest } from './client.js'
+import { redactDeep } from '../utils/redact'
+import { reviewOutgoingText } from './aiReview'
+
+// EVERY call that sends text to the AI service goes through here: identifiers (ID numbers, phones, emails,
+// labelled birth dates/addresses/names, names from the local patient card) are replaced in the browser first.
+function aiPost(path, payload) {
+  return apiRequest(path, { method: 'POST', body: JSON.stringify(redactDeep(payload)) })
+}
 
 /**
  * @typedef {Object} ValidationResult
@@ -66,13 +74,10 @@ export async function generateTreatmentSummary(sourceText, clarifications = null
     }
   }
 
-  const body = { transcript: trimmed }
+  const body = { transcript: await reviewOutgoingText(trimmed, 'יצירת סיכום מפגש') }
   if (clarifications) body.clarifications = clarifications
 
-  const { clinicalNote, validation, sections, needsClarification, questions } = await apiRequest(
-    '/generate-clinical-note',
-    { method: 'POST', body: JSON.stringify(body) },
-  )
+  const { clinicalNote, validation, sections, needsClarification, questions } = await aiPost('/generate-clinical-note', body)
 
   // המלאכית ביקשה הבהרות — מחזירים למסך לטפל בזה
   if (needsClarification) {
@@ -117,10 +122,7 @@ export async function generateTreatmentSummary(sourceText, clarifications = null
  * @returns {Promise<string[]>}
  */
 export async function rephraseSection(text, label) {
-  const { suggestions } = await apiRequest('/rephrase-section', {
-    method: 'POST',
-    body: JSON.stringify({ text, label }),
-  })
+  const { suggestions } = await aiPost('/rephrase-section', { text, label })
   return Array.isArray(suggestions) ? suggestions : []
 }
 
@@ -188,11 +190,9 @@ export function summaryToSections(summary) {
  * יצירת טיוטה מובנית לסוגי המסמכים הקליניים הנוספים:
  * initial_assessment (אבחון ראשוני), series_summary (סיכום סדרה), continuation_request (בקשה להמשך).
  */
-export async function generateClinicalDocument({ documentType, sourceText, patientContext }) {
-  const { sections, generatedText, validation } = await apiRequest('/generate-document', {
-    method: 'POST',
-    body: JSON.stringify({ documentType, sourceText, patientContext }),
-  })
+export async function generateClinicalDocument({ documentType, sourceText: rawSourceText, patientContext }) {
+  const sourceText = await reviewOutgoingText(rawSourceText, 'יצירת דוח מהמסמכים והתיאור שבחרת')
+  const { sections, generatedText, validation } = await aiPost('/generate-document', { documentType, sourceText, patientContext })
   return {
     sections: Array.isArray(sections) ? sections : [],
     generatedText: generatedText ?? '',
@@ -205,20 +205,7 @@ export async function generateClinicalDocument({ documentType, sourceText, patie
  * helpType: 'rephrase' | 'missing' | 'diagnosis'
  * מחזיר: { suggestions } | { missing } | { directions }
  */
-export async function angelHelp({ helpType, sectionText, sectionLabel, allSectionsText, documentType, seriesAudience, audienceOtherText, sourceMaterial }) {
-  return apiRequest('/angel-help', {
-    method: 'POST',
-    body: JSON.stringify({ helpType, sectionText, sectionLabel, allSectionsText, documentType, seriesAudience, audienceOtherText, sourceMaterial }),
-  })
-}
-
-/**
- * Reads patient demographics out of the clinician's own documents (on demand, nothing stored server-side).
- * Returns { name, idNumber, birthDate, healthFund, motherName, fatherName } each as { value, evidence, valid? }, plus `conflict`.
- */
-export async function extractPatientDetailsFromText(text) {
-  return apiRequest('/extract-patient-details', {
-    method: 'POST',
-    body: JSON.stringify({ text }),
-  })
+export async function angelHelp({ helpType, sectionText, sectionLabel, allSectionsText, documentType, seriesAudience, audienceOtherText, sourceMaterial: rawSourceMaterial }) {
+  const sourceMaterial = rawSourceMaterial ? await reviewOutgoingText(rawSourceMaterial, 'בקשת עזרה ממלאכית (כולל חומר המקור)') : rawSourceMaterial
+  return aiPost('/angel-help', { helpType, sectionText, sectionLabel, allSectionsText, documentType, seriesAudience, audienceOtherText, sourceMaterial })
 }

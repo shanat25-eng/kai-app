@@ -23,7 +23,7 @@ import { useAppView } from '../context/AppViewContext'
 import { getPatient } from '../api/patients'
 import { listDocumentsByPatient } from '../api/documents'
 import { listSessionsByPatient } from '../api/sessions'
-import { listPatientFiles } from '../api/patientFiles'
+import { listLocalDocuments } from '../api/localDocuments'
 import { gatherPatientSources, fitSourcesToBudget, formatSources } from '../api/patientSources'
 import {
   getDocument,
@@ -433,7 +433,7 @@ export default function DocumentEditScreen() {
     if (angelSourcesRef.current) return angelSourcesRef.current
     const patientId = currentDocument?.patientId
     if (!patientId) return { text: '', failed: [] }
-    const [docs, files] = await Promise.all([listDocumentsByPatient(patientId), listPatientFiles(patientId)])
+    const [docs, files] = await Promise.all([listDocumentsByPatient(patientId), Promise.resolve(listLocalDocuments(patientId))])
     const gathered = await gatherPatientSources({ patientId, docs, files, excludeDocId: currentDocument.id })
     const result = { text: formatSources(fitSourcesToBudget(gathered.sources)), failed: gathered.failed }
     angelSourcesRef.current = result

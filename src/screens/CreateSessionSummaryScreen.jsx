@@ -21,6 +21,7 @@ import { getPatient } from '../api/patients'
 import { createSession, updateSessionSourceText } from '../api/sessions'
 import { createDocument } from '../api/documents'
 import { apiUpload } from '../api/client'
+import { extractTextLocally, NeedsManualEntry } from '../utils/localText'
 import { DOCUMENT_TYPE } from '../constants/documentType'
 import {
   generateTreatmentSummary,
@@ -282,9 +283,8 @@ export default function CreateSessionSummaryScreen() {
 
     setIsExtractingFile(true)
     try {
-      const formData = new FormData()
-      formData.append('file', file, file.name)
-      const { text } = await apiUpload('/extract-text', formData)
+      // read in the browser: the file is never uploaded
+      const text = await extractTextLocally(file, file.name)
       const newText = sourceText.trim() ? `${sourceText.trim()}\n\n${text}` : text
       setSourceText(newText)
       setUploadedFileName(file.name)
@@ -293,8 +293,10 @@ export default function CreateSessionSummaryScreen() {
         setFormErrors((prev) => ({ ...prev, sourceText: null }))
       }
     } catch (err) {
-      console.error('kai: text file extraction failed:', err.message, err)
-      setFileExtractError(`חילוץ הטקסט נכשל: ${err.message}`)
+      console.error('kai: local text read failed:', err?.name)
+      setFileExtractError(err instanceof NeedsManualEntry
+        ? 'ה-PDF הוא כנראה סריקה (אין בו טקסט). סריקות לא נקראות ולא נשלחות. אפשר להעתיק את הטקסט לקובץ Word או txt.'
+        : 'לא הצלחתי לקרוא את הקובץ. ייתכן שהוא פגום או מוגן בסיסמה.')
     } finally {
       setIsExtractingFile(false)
     }
@@ -992,7 +994,7 @@ function ErrorCard({ message }) {
 const AUDIO_UPLOAD_EXTENSIONS = ['mp3', 'm4a', 'ogg', 'wav', 'webm']
 const AUDIO_UPLOAD_MAX_BYTES = 25 * 1024 * 1024
 
-const TEXT_UPLOAD_EXTENSIONS = ['txt', 'pdf', 'docx', 'doc']
+const TEXT_UPLOAD_EXTENSIONS = ['txt', 'pdf', 'docx']
 const TEXT_UPLOAD_MAX_BYTES = 10 * 1024 * 1024
 
 function todayIsoDate() {
