@@ -114,7 +114,7 @@ export default async function handler(req, res) {
     }).formData()
     file = form.get('file')
   } catch (err) {
-    console.error('kai-api: multipart parse failed in extract-text', err)
+    console.error('kai-api: multipart parse failed in extract-text', err?.name)
     return res.status(400).json({ error: 'שגיאה בקריאת הקובץ' })
   }
 
@@ -145,7 +145,7 @@ export default async function handler(req, res) {
       try {
         text = await extractPdfText(buffer)
       } catch (pdfErr) {
-        console.error('kai: pdf extraction failed', pdfErr)
+        console.error('kai: pdf extraction failed', pdfErr?.name)
         return res.status(422).json({ error: `לא הצלחתי לקרוא את ה-PDF (${pdfErr.message}). ייתכן שהקובץ פגום או מוגן בסיסמה.` })
       }
       if ((text?.trim().length ?? 0) < 30) {
@@ -158,7 +158,7 @@ export default async function handler(req, res) {
           if (ocrText.length > (text?.trim().length ?? 0)) text = OCR_NOTE + ocrText
           console.log(`kai: scanned PDF OCR'd — ${text.length} chars`)
         } catch (ocrErr) {
-          console.error('kai: pdf OCR failed', ocrErr)
+          console.error('kai: pdf OCR failed', ocrErr?.name)
           // A short but real text layer is still better than nothing — only fail when there is no text at all
           if (text?.trim()) return res.status(200).json({ text: text.trim() })
           return res.status(422).json({ error: `הקובץ הוא סריקה וה-OCR נכשל: ${ocrErr.message}` })
@@ -174,7 +174,7 @@ export default async function handler(req, res) {
       try {
         text = await extractDocxText(buffer)
       } catch (mammothErr) {
-        console.error('kai-api: mammoth failed', mammothErr)
+        console.error('kai-api: mammoth failed', mammothErr?.name)
         return res.status(422).json({
           error: 'לא הצלחתי לקרוא את קובץ ה-Word. נסי להעתיק-הדביק את הטקסט ישירות בשדה למטה.',
           scanned: true,
@@ -195,7 +195,7 @@ export default async function handler(req, res) {
 
     return res.status(200).json({ text: trimmed })
   } catch (err) {
-    console.error('kai-api: extract-text failed', err)
+    console.error('kai-api: extract-text failed', err?.name)
     return res.status(502).json({ error: `חילוץ הטקסט נכשל: ${err.message}` })
   }
 }

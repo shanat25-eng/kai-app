@@ -65,8 +65,7 @@ export async function extractPatientDetails(text, apiKey) {
     }),
   })
   if (!resp.ok) {
-    const errText = await resp.text().catch(() => '')
-    throw new Error(`OpenAI ${resp.status}: ${errText.slice(0, 100)}`)
+    throw new Error(`OpenAI ${resp.status}`)
   }
   const data = await resp.json()
   const p = JSON.parse(data.choices?.[0]?.message?.content ?? '{}')

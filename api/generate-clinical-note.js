@@ -128,8 +128,7 @@ export default async function handler(req, res) {
     })
 
     if (!aiRes.ok) {
-      const errText = await aiRes.text().catch(() => '')
-      console.error('kai-api: OpenAI clinical note error', aiRes.status, errText.slice(0, 300))
+      console.error('kai-api: OpenAI clinical note error', aiRes.status)
       return res.status(502).json({ error: 'Generation failed', detail: `OpenAI HTTP ${aiRes.status}` })
     }
 
@@ -143,7 +142,7 @@ export default async function handler(req, res) {
     const clinicalNote = sections ? formatSectionsAsNote(sections) : raw
     return res.status(200).json({ clinicalNote, sections, validation })
   } catch (err) {
-    console.error('kai-api: clinical note generation failed', err)
+    console.error('kai-api: clinical note generation failed', err?.name)
     return res.status(502).json({ error: 'Generation failed', detail: err.message })
   }
 }

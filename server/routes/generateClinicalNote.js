@@ -89,7 +89,7 @@ router.post('/', async (req, res) => {
 
     res.json({ clinicalNote, sections, validation })
   } catch (err) {
-    console.error('kai-server: clinical note generation failed', err)
+    console.error('kai-server: clinical note generation failed', err?.name)
     res.status(502).json({ error: 'Generation failed', detail: err.message })
   }
 })

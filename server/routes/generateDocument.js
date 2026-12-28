@@ -155,7 +155,6 @@ router.post('/', async (req, res) => {
     `חומר המקור מהקלינאית:\n${trimmed}`
 
   console.log(`kai: generate-document type=${documentType} sessionCount=${sessionCount} sourceCount=${sourceCount} sourceChars=${trimmed.length} sessionMarkerPresent=${trimmed.includes('פרטי מפגש, שלב 1')}`)
-  console.log(`kai: prompt user-message length=${userMessage.length} first500=${JSON.stringify(userMessage.slice(0, 500))}`)
 
   try {
     const completion = await openai.chat.completions.create({
@@ -189,7 +188,7 @@ router.post('/', async (req, res) => {
 
     return res.status(200).json({ sections, generatedText, validation })
   } catch (err) {
-    console.error('kai-server: generate-document failed', err)
+    console.error('kai-server: generate-document failed', err?.name)
     return res.status(502).json({ error: 'שגיאה ביצירת המסמך', detail: err.message })
   }
 })

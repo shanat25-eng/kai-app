@@ -17,7 +17,7 @@ export default async function handler(req, res) {
   try {
     return res.status(200).json(await extractPatientDetails(text, apiKey))
   } catch (err) {
-    console.error('kai-api: extract-patient-details failed', err)
+    console.error('kai-api: extract-patient-details failed', err?.name)
     return res.status(502).json({ error: `חילוץ הפרטים נכשל: ${err.message}` })
   }
 }

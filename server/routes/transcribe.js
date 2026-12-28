@@ -46,7 +46,7 @@ router.post('/', upload.single('file'), async (req, res) => {
 
     res.json({ _mock: false, transcript: transcription.text })
   } catch (err) {
-    console.error('kai-server: Whisper transcription failed', err)
+    console.error('kai-server: Whisper transcription failed', err?.name)
     res.status(502).json({ error: 'Transcription failed', detail: err.message })
   }
 })

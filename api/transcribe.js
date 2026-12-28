@@ -30,7 +30,7 @@ export default async function handler(req, res) {
     }).formData()
     file = form.get('file')
   } catch (err) {
-    console.error('kai-api: multipart parse failed', err)
+    console.error('kai-api: multipart parse failed', err?.name)
     return res.status(400).json({ error: 'Failed to parse multipart form-data' })
   }
 
@@ -66,15 +66,14 @@ export default async function handler(req, res) {
     })
 
     if (!aiRes.ok) {
-      const errText = await aiRes.text().catch(() => '')
-      console.error('kai-api: Whisper error', aiRes.status, errText.slice(0, 300))
+      console.error('kai-api: Whisper error', aiRes.status)
       return res.status(502).json({ error: 'Transcription failed', detail: `OpenAI HTTP ${aiRes.status}` })
     }
 
     const data = await aiRes.json()
     return res.status(200).json({ _mock: false, transcript: data.text ?? '' })
   } catch (err) {
-    console.error('kai-api: Whisper transcription failed', err)
+    console.error('kai-api: Whisper transcription failed', err?.name)
     return res.status(502).json({ error: 'Transcription failed', detail: err.message })
   }
 }

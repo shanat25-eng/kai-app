@@ -12,7 +12,7 @@ router.post('/', async (req, res) => {
   try {
     res.json(await extractPatientDetails(text, apiKey))
   } catch (err) {
-    console.error('kai-server: extract-patient-details failed', err)
+    console.error('kai-server: extract-patient-details failed', err?.name)
     res.status(502).json({ error: `חילוץ הפרטים נכשל: ${err.message}` })
   }
 })

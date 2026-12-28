@@ -84,8 +84,7 @@ export default async function handler(req, res) {
     })
 
     if (!aiRes.ok) {
-      const errText = await aiRes.text().catch(() => '')
-      console.error('kai-api: OpenAI rephrase error', aiRes.status, errText.slice(0, 300))
+      console.error('kai-api: OpenAI rephrase error', aiRes.status)
       return res.status(502).json({ error: 'Rephrase failed', detail: `OpenAI HTTP ${aiRes.status}` })
     }
 
@@ -97,7 +96,7 @@ export default async function handler(req, res) {
     }
     return res.status(200).json({ suggestions })
   } catch (err) {
-    console.error('kai-api: section rephrase failed', err)
+    console.error('kai-api: section rephrase failed', err?.name)
     return res.status(502).json({ error: 'Rephrase failed', detail: err.message })
   }
 }

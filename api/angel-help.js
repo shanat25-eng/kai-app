@@ -122,8 +122,7 @@ ${allSectionsText ? `\nהקשר המסמך:\n${allSectionsText}\n` : ''}
     })
 
     if (!resp.ok) {
-      const errText = await resp.text().catch(() => '')
-      console.error('angel-help OpenAI error:', resp.status, errText.slice(0, 300))
+      console.error('angel-help OpenAI error:', resp.status)
       return res.status(502).json({ error: 'שגיאה בקריאה ל-AI' })
     }
 
@@ -132,7 +131,7 @@ ${allSectionsText ? `\nהקשר המסמך:\n${allSectionsText}\n` : ''}
     const parsed = JSON.parse(raw)
     return res.status(200).json({ [responseKey]: parsed[responseKey] ?? [] })
   } catch (err) {
-    console.error('angel-help error:', err)
+    console.error('angel-help error:', err?.name)
     if (err?.name === 'TimeoutError') return res.status(504).json({ error: 'ה-AI לא הגיב בזמן' })
     return res.status(500).json({ error: 'שגיאה פנימית' })
   }

@@ -113,7 +113,7 @@ if (typeof sourceMaterial === 'string' && sourceMaterial.trim()) {
     const parsed = JSON.parse(raw)
     return res.status(200).json({ [responseKey]: parsed[responseKey] ?? [] })
   } catch (err) {
-    console.error('angel-help error:', err)
+    console.error('angel-help error:', err?.name)
     return res.status(500).json({ error: 'שגיאה בקריאה ל-AI. נסי שוב.' })
   }
 })

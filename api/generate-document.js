@@ -159,7 +159,6 @@ export default async function handler(req, res) {
     `חומר המקור מהקלינאית:\n${trimmed}`
 
   console.log(`kai: generate-document type=${documentType} sessionCount=${sessionCount} sourceCount=${sourceCount} sourceChars=${trimmed.length} sessionMarkerPresent=${trimmed.includes('פרטי מפגש, שלב 1')}`)
-  console.log(`kai: prompt user-message length=${userMessage.length} first500=${JSON.stringify(userMessage.slice(0, 500))}`)
 
   try {
     const resp = await fetch('https://api.openai.com/v1/chat/completions', {
@@ -181,8 +180,7 @@ export default async function handler(req, res) {
     })
 
     if (!resp.ok) {
-      const errText = await resp.text().catch(() => '')
-      console.error('OpenAI generate-document error:', resp.status, errText.slice(0, 300))
+      console.error('OpenAI generate-document error:', resp.status)
       return res.status(502).json({ error: 'שגיאה בקבלת תשובה משירות ה-AI' })
     }
 
@@ -217,7 +215,7 @@ export default async function handler(req, res) {
 
     return res.status(200).json({ sections, generatedText, validation })
   } catch (err) {
-    console.error('generate-document failed:', err)
+    console.error('generate-document failed:', err?.name)
     return res.status(500).json({ error: 'שגיאה פנימית ביצירת המסמך' })
   }
 }

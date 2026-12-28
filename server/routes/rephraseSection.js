@@ -63,7 +63,7 @@ router.post('/', async (req, res) => {
 
     res.json({ suggestions })
   } catch (err) {
-    console.error('kai-server: section rephrase failed', err)
+    console.error('kai-server: section rephrase failed', err?.name)
     res.status(502).json({ error: 'Rephrase failed', detail: err.message })
   }
 })
