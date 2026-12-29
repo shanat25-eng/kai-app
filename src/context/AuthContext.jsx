@@ -106,6 +106,26 @@ export function AuthProvider({ children }) {
     return true
   }
 
+  // One-time sign-in link by email. Only for accounts that already exist (invited by the owner):
+  // shouldCreateUser:false means a stranger typing any address cannot create an account.
+  // Same answer whether or not the address is registered (no account probing).
+  async function requestMagicLink(email) {
+    const clean = String(email || '').trim()
+    if (!/^\S+@\S+\.\S+$/.test(clean)) return { ok: false, message: 'נא להקליד כתובת אימייל תקינה.' }
+    const { error: err } = await supabase.auth.signInWithOtp({
+      email: clean,
+      options: { shouldCreateUser: false, emailRedirectTo: window.location.origin },
+    })
+    if (err) {
+      const limited = err.status === 429 || /rate limit|too many|seconds/i.test(`${err.code} ${err.message}`)
+      if (limited) return { ok: false, message: 'נשלחו כבר כמה בקשות. המתיני כמה דקות ובדקי גם את תיקיית הספאם.' }
+      // "signups not allowed" = address not registered: do not reveal it
+      if (/signups? not allowed|not found/i.test(`${err.code} ${err.message}`)) return { ok: true }
+      return { ok: false, message: 'לא הצלחנו לשלוח כרגע. בדקי את החיבור ונסי שוב, או פני למנהלת.' }
+    }
+    return { ok: true }
+  }
+
   function loginDemo() {
     setError(null)
     setIsDemoMode(true)
@@ -189,7 +209,7 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider
-      value={{ isAuthenticated, isDemoMode, clinician, login, loginDemo, logout, updateProfile, error, idleSecondsLeft, stayActive, agreementAccepted, confirmAgreement, saveSignature }}
+      value={{ isAuthenticated, isDemoMode, clinician, login, requestMagicLink, loginDemo, logout, updateProfile, error, idleSecondsLeft, stayActive, agreementAccepted, confirmAgreement, saveSignature }}
     >
       {children}
     </AuthContext.Provider>
