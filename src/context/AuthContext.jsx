@@ -3,7 +3,7 @@ import { supabase } from '../api/supabaseClient'
 import { clearAllLocalPatientData } from '../utils/localPatientName'
 import { clearEncryptionKey } from '../utils/localEncryption'
 import {
-  getAgreement, acceptAgreement, updateSignature, AGREEMENT_VERSION,
+  getAgreement, acceptAgreement, updateSignature, updateProfileImages, AGREEMENT_VERSION,
   getDemoAgreement, acceptDemoAgreement, updateDemoSignature, clearDemoAgreement,
 } from '../api/agreements'
 
@@ -20,6 +20,7 @@ export function AuthProvider({ children }) {
   const [error, setError] = useState(null)
   const [idleSecondsLeft, setIdleSecondsLeft] = useState(null)
   const [agreementAccepted, setAgreementAccepted] = useState(null) // null=checking, true/false=resolved
+  const [images, setImages] = useState({ logoData: null, stampData: null }) // logo + stamp: kept in the database, never in the sign-in token
   const lastActivityRef = useRef(Date.now())
 
   useEffect(() => {
@@ -50,6 +51,7 @@ export function AuthProvider({ children }) {
       return
     }
     getAgreement(session.user.id).then((row) => {
+      setImages({ logoData: row?.logo_data ?? null, stampData: row?.stamp_data ?? null })
       setAgreementAccepted(!!(row && row.version === AGREEMENT_VERSION))
     })
   }, [session?.user?.id, isDemoMode])
@@ -68,8 +70,8 @@ export function AuthProvider({ children }) {
         clinicName: session.user.user_metadata?.clinic_name ?? '',
         address: session.user.user_metadata?.address ?? '',
         phone: session.user.user_metadata?.phone ?? '',
-        logoData: session.user.user_metadata?.logo_data ?? null,
-        stampData: session.user.user_metadata?.stamp_data ?? null,
+        logoData: images.logoData,
+        stampData: images.stampData,
         privacyAcceptedAt: session.user.user_metadata?.privacy_accepted_at ?? null,
         role: 'קלינאית תקשורת',
         isDemo: isDemoMode,
@@ -84,9 +86,16 @@ export function AuthProvider({ children }) {
     if (clinicName !== undefined) data.clinic_name = clinicName.trim()
     if (address !== undefined) data.address = address.trim()
     if (phone !== undefined) data.phone = phone.trim()
-    if (logoData !== undefined) data.logo_data = logoData
-    if (stampData !== undefined) data.stamp_data = stampData
     if (privacyAcceptedAt !== undefined) data.privacy_accepted_at = privacyAcceptedAt
+    // Images go to the database table, not to user_metadata (which is copied into every request's token).
+    const imgPatch = {}
+    if (logoData !== undefined && logoData !== images.logoData) imgPatch.logoData = logoData
+    if (stampData !== undefined && stampData !== images.stampData) imgPatch.stampData = stampData
+    if (Object.keys(imgPatch).length > 0) {
+      await updateProfileImages(session.user.id, imgPatch)
+      setImages((prev) => ({ ...prev, ...imgPatch }))
+    }
+    if (Object.keys(data).length === 0) return session.user
     const { data: res, error: updErr } = await supabase.auth.updateUser({ data })
     if (updErr) throw updErr
     if (res?.user) {

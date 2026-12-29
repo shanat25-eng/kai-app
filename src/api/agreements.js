@@ -58,11 +58,34 @@ export async function acceptAgreement(clinicianId, signatureData = null) {
     })
     if (resp.ok) return
     const detail = await resp.json().catch(() => ({}))
+    const kb = Math.round(String(token ?? '').length / 1024)
+    console.error('kai: accept-agreement via server failed', resp.status, detail?.code, `access token ≈ ${kb} KB`)
+    if (resp.status === 494 || resp.status === 431 || resp.status === 413) {
+      const e = new Error(`בקשת ההתחברות גדולה מדי (${kb}KB). בדרך כלל זה בגלל תמונת לוגו או חותמת שנשמרה בפרופיל. צריך לנקות אותה בצד השרת.`)
+      e.code = String(resp.status)
+      throw e
+    }
     const e = new Error(detail?.error || `שמירה דרך השרת נכשלה (${resp.status})`)
     e.code = detail?.code
     throw e
   }
   throw error
+}
+
+/**
+ * Saves the logo / stamp images. They live in this table and NOT in the sign-in token (user_metadata): everything
+ * in user_metadata is copied into the access token that is sent with every request, so large images there make
+ * every request too big to be accepted (HTTP 494 / "Failed to fetch").
+ * Needs migration 011 (columns logo_data, stamp_data).
+ */
+export async function updateProfileImages(clinicianId, { logoData, stampData }) {
+  const patch = {}
+  if (logoData !== undefined) patch.logo_data = logoData
+  if (stampData !== undefined) patch.stamp_data = stampData
+  if (Object.keys(patch).length === 0) return
+  const { data, error } = await supabase.from('clinician_agreements').update(patch).eq('clinician_id', clinicianId).select('clinician_id')
+  if (error) throw error
+  if (!data || data.length === 0) throw new Error('לא נמצאה רשומת הסכם לעדכון התמונות')
 }
 
 /**

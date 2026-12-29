@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, ShieldCheck, TriangleAlert, UserCheck, Save, PenLine, Upload, X, Building2 } from 'lucide-react'
+import { shrinkImageFile } from '../utils/imageResize'
 import { useAuth } from '../context/AuthContext'
 import { getAgreement, getDemoAgreement } from '../api/agreements'
 import { formatDate } from '../utils/formatDate'
@@ -68,23 +69,19 @@ export default function SettingsScreen() {
       setSaveError('יש להעלות קובץ תמונה (JPG, PNG).')
       return
     }
-    const reader = new FileReader()
-    reader.onload = (ev) => {
-      setLogoData(ev.target.result)
-      setLogoPreview(ev.target.result)
+    shrinkImageFile(file).then((small) => {
+      setLogoData(small)
+      setLogoPreview(small)
       setSaveError(null)
-    }
-    reader.readAsDataURL(file)
+    }).catch(() => setSaveError('לא הצלחנו לקרוא את התמונה. נסי קובץ PNG או JPG אחר.'))
   }
 
   function handleStampUpload(e) {
     const file = e.target.files?.[0]
     if (!file) return
     if (!file.type.startsWith('image/')) { setSaveError('יש להעלות קובץ תמונה (JPG, PNG).'); return }
-    if (file.size > 1024 * 1024) { setSaveError('תמונת החותמת גדולה מדי (מקסימום 1MB).'); return }
-    const reader = new FileReader()
-    reader.onload = (ev) => { setStampData(ev.target.result); setSavedOk(false); setSaveError(null) }
-    reader.readAsDataURL(file)
+    shrinkImageFile(file).then((small) => { setStampData(small); setSavedOk(false); setSaveError(null) })
+      .catch(() => setSaveError('לא הצלחנו לקרוא את התמונה. נסי קובץ PNG או JPG אחר.'))
   }
 
   async function handleSave(e) {
