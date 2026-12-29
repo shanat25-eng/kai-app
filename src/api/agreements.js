@@ -28,18 +28,41 @@ export async function getAgreement(clinicianId) {
  * @param {string|null} signatureData — PNG data URI, or null if skipped
  */
 export async function acceptAgreement(clinicianId, signatureData = null) {
-  const { error } = await supabase
-    .from('clinician_agreements')
-    .upsert(
-      {
-        clinician_id: clinicianId,
-        agreed_at: new Date().toISOString(),
-        version: AGREEMENT_VERSION,
-        signature_data: signatureData,
-      },
-      { onConflict: 'clinician_id' },
-    )
-  if (error) throw error
+  let error = null
+  try {
+    const res = await supabase
+      .from('clinician_agreements')
+      .upsert(
+        {
+          clinician_id: clinicianId,
+          agreed_at: new Date().toISOString(),
+          version: AGREEMENT_VERSION,
+          signature_data: signatureData,
+        },
+        { onConflict: 'clinician_id' },
+      )
+    error = res.error
+  } catch (err) {
+    error = err
+  }
+  if (!error) return
+  // The browser could not reach the database at all ("Failed to fetch": network, extension or CORS problem).
+  // Fall back to our own server, which saves the same row with the clinician's own token.
+  if (/failed to fetch|networkerror|load failed/i.test(`${error?.message ?? ''} ${error}`)) {
+    const { data } = await supabase.auth.getSession()
+    const token = data?.session?.access_token
+    const resp = await fetch(`${import.meta.env.VITE_API_BASE_URL || '/api'}/accept-agreement`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ version: AGREEMENT_VERSION, signatureData }),
+    })
+    if (resp.ok) return
+    const detail = await resp.json().catch(() => ({}))
+    const e = new Error(detail?.error || `שמירה דרך השרת נכשלה (${resp.status})`)
+    e.code = detail?.code
+    throw e
+  }
+  throw error
 }
 
 /**
