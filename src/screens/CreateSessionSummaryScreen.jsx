@@ -21,6 +21,7 @@ import { useAppView } from '../context/AppViewContext'
 import { useConsentStatus, assertDraftAllowed, assertRecordingAllowed, ConsentMissingError } from '../api/consentGate'
 import { saveSessionInput, loadSessionInput, clearSessionInput, saveProgress, clearProgress } from '../utils/wizardState'
 import { getPatient } from '../api/patients'
+import { getLocalPatientDetails } from '../utils/localPatientName'
 import { createSession, updateSessionSourceText } from '../api/sessions'
 import { createDocument } from '../api/documents'
 import { apiUpload } from '../api/client'
@@ -99,6 +100,7 @@ export default function CreateSessionSummaryScreen() {
         const result = await getPatient(selectedPatientId)
         if (cancelled) return
         setPatient(result)
+        getLocalPatientDetails(result?.displayCode).catch(() => {}) // loads the on-device names so they are removed from text before it is saved
       } catch (err) {
         if (cancelled) return
         console.error('kai: failed to load patient in create-session-summary', err)

@@ -1,6 +1,7 @@
 import { assertDraftAllowed } from './consentGate'
 import { supabase } from './supabaseClient'
 import { logAction } from './auditLog'
+import { redactForAi } from '../utils/redact'
 import { DOCUMENT_STATUS } from '../constants/documentStatus'
 
 // ---------------------------------------------------------------------------
@@ -142,7 +143,7 @@ export async function createDocument(data, clinicianId) {
       patient_id: data.patientId,
       document_type: data.documentType,
       status: DOCUMENT_STATUS.GENERATED,
-      source_text: data.sourceText ?? null,
+      source_text: typeof data.sourceText === 'string' ? redactForAi(data.sourceText).text : (data.sourceText ?? null), // identifiers never reach the cloud database
       session_id: data.sessionId ?? null,
       source_documents: data.sourceDocuments ?? [],
       source_sessions: data.sourceSessions ?? [],

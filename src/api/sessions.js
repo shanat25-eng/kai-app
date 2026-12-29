@@ -1,6 +1,10 @@
 import { assertDraftAllowed } from './consentGate'
 import { supabase } from './supabaseClient'
 import { logAction } from './auditLog'
+import { redactForAi } from '../utils/redact'
+
+// Names and other identifiers are removed in the browser BEFORE free text is saved to the cloud database.
+const clean = (t) => (typeof t === 'string' ? redactForAi(t).text : t)
 
 function toApp(row) {
   if (!row) return null
@@ -27,7 +31,7 @@ export async function listSessionsByPatient(patientId) {
 
 /** Updates the stored notes (and date) of an existing session. */
 export async function updateSessionSourceText(id, { sourceText, sessionDate }) {
-  const patch = { source_text: sourceText }
+  const patch = { source_text: clean(sourceText) }
   if (sessionDate) patch.session_date = sessionDate
   const { data, error } = await supabase.from('sessions').update(patch).eq('id', id).select().single()
   if (error) throw error
@@ -68,7 +72,7 @@ export async function createSession(data, clinicianId) {
       patient_id: data.patientId,
       session_date: data.sessionDate,
       input_method: data.inputMethod,
-      source_text: data.sourceText,
+      source_text: clean(data.sourceText),
       clinician_id: clinicianId,
     })
     .select()
