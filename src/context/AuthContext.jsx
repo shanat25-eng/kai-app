@@ -126,6 +126,23 @@ export function AuthProvider({ children }) {
     return { ok: true }
   }
 
+  // Sign in with the 6-digit code from the same email. Unlike the link, a code cannot be used up by a mail
+  // program that opens links automatically in the background.
+  async function verifyEmailCode(email, code) {
+    const cleanEmail = String(email || '').trim()
+    const token = String(code || '').replace(/\s+/g, '')
+    if (!/^\d{6,10}$/.test(token)) return { ok: false, message: 'הקוד הוא מספר בן 6 ספרות, כפי שמופיע במייל.' }
+    const { error: err } = await supabase.auth.verifyOtp({ email: cleanEmail, token, type: 'email' })
+    if (err) {
+      const limited = err.status === 429 || /rate limit|too many/i.test(`${err.code} ${err.message}`)
+      if (limited) return { ok: false, message: 'נוסו יותר מדי פעמים. המתיני כמה דקות ונסי שוב.' }
+      if (/expired|invalid/i.test(`${err.code} ${err.message}`)) return { ok: false, message: 'הקוד שגוי או שפג תוקפו. אפשר לבקש קוד חדש.' }
+      return { ok: false, message: 'לא הצלחנו לאמת את הקוד כרגע. בדקי את החיבור ונסי שוב.' }
+    }
+    lastActivityRef.current = Date.now()
+    return { ok: true }
+  }
+
   function loginDemo() {
     setError(null)
     setIsDemoMode(true)
@@ -209,7 +226,7 @@ export function AuthProvider({ children }) {
 
   return (
     <AuthContext.Provider
-      value={{ isAuthenticated, isDemoMode, clinician, login, requestMagicLink, loginDemo, logout, updateProfile, error, idleSecondsLeft, stayActive, agreementAccepted, confirmAgreement, saveSignature }}
+      value={{ isAuthenticated, isDemoMode, clinician, login, requestMagicLink, verifyEmailCode, loginDemo, logout, updateProfile, error, idleSecondsLeft, stayActive, agreementAccepted, confirmAgreement, saveSignature }}
     >
       {children}
     </AuthContext.Provider>

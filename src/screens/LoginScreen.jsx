@@ -6,11 +6,11 @@ import { useAuth } from '../context/AuthContext'
 function linkProblem() {
   const raw = `${window.location.hash} ${window.location.search}`
   if (!/error_code=|error=access_denied|otp_expired/.test(raw)) return null
-  return 'הקישור פג תוקף או כבר נוצל. אפשר לבקש קישור חדש כאן למטה.'
+  return 'הקישור פג תוקף או כבר נוצל. אפשר להקליד כאן אימייל ולקבל קוד כניסה בן 6 ספרות.'
 }
 
 export default function LoginScreen() {
-  const { login, requestMagicLink, error } = useAuth()
+  const { login, requestMagicLink, verifyEmailCode, error } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -18,6 +18,8 @@ export default function LoginScreen() {
   const [sending, setSending] = useState(false)
   const [sent, setSent] = useState(false)
   const [linkError, setLinkError] = useState(null)
+  const [code, setCode] = useState('')
+  const [verifying, setVerifying] = useState(false)
   const [expiredNote] = useState(linkProblem)
 
   async function handleSubmit(event) {
@@ -31,8 +33,17 @@ export default function LoginScreen() {
     setLinkError(null)
     const res = await requestMagicLink(email)
     setSending(false)
-    if (res.ok) setSent(true)
+    if (res.ok) { setSent(true); setCode('') }
     else setLinkError(res.message)
+  }
+
+  async function handleCode(event) {
+    event.preventDefault()
+    setVerifying(true)
+    setLinkError(null)
+    const res = await verifyEmailCode(email, code)
+    setVerifying(false)
+    if (!res.ok) setLinkError(res.message) // on success the app switches screens by itself
   }
 
   const inputCls = 'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500'
@@ -51,17 +62,41 @@ export default function LoginScreen() {
         )}
 
         {sent ? (
-          <div data-testid="link-sent" className="space-y-3 text-center">
+          <form data-testid="link-sent" onSubmit={handleCode} className="space-y-3 text-center" noValidate>
             <Mail className="mx-auto h-8 w-8 text-brand-600" aria-hidden="true" />
-            <p className="text-base font-semibold text-slate-900">שלחנו קישור כניסה למייל</p>
+            <p className="text-base font-semibold text-slate-900">שלחנו למייל קוד כניסה</p>
             <p className="text-sm text-slate-600">
-              אם הכתובת רשומה אצלנו, הקישור בדרך. לחצי עליו כדי להיכנס. הוא תקף לזמן קצר ולשימוש אחד.
+              אם הכתובת רשומה אצלנו, נשלח אליה מייל עם קוד בן 6 ספרות. הקלידי אותו כאן. הקוד תקף לזמן קצר.
               אם לא הגיע, בדקי גם בתיקיית הספאם.
             </p>
-            <button type="button" onClick={() => setSent(false)} className="min-h-10 text-sm font-medium text-brand-700 hover:underline">
-              שליחה מחדש או כתובת אחרת
+            <div>
+              <label htmlFor="code" className="mb-1 block text-sm font-medium text-slate-700">קוד מהמייל</label>
+              <input
+                id="code"
+                data-testid="code-input"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                dir="ltr"
+                maxLength={10}
+                value={code}
+                onChange={(e) => setCode(e.target.value.replace(/[^\d\s]/g, ''))}
+                className={`${inputCls} text-center text-xl tracking-[0.4em]`}
+              />
+            </div>
+            {linkError && <p role="alert" data-testid="code-error" className="text-sm text-red-600">{linkError}</p>}
+            <button
+              type="submit"
+              data-testid="verify-code"
+              disabled={verifying || code.replace(/\s+/g, '').length < 6}
+              className="min-h-11 w-full rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-700 disabled:opacity-50"
+            >
+              {verifying ? 'בודקת…' : 'כניסה עם הקוד'}
             </button>
-          </div>
+            <p className="text-xs text-slate-500">אפשר גם ללחוץ על הקישור שבמייל, אבל הקוד אמין יותר.</p>
+            <button type="button" onClick={() => { setSent(false); setLinkError(null) }} className="min-h-10 text-sm font-medium text-brand-700 hover:underline">
+              בקשת קוד חדש או כתובת אחרת
+            </button>
+          </form>
         ) : !usePassword ? (
           <form onSubmit={handleLink} className="space-y-4" noValidate>
             <div>
@@ -75,9 +110,9 @@ export default function LoginScreen() {
               disabled={sending}
               className="min-h-11 w-full rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-700 disabled:opacity-60"
             >
-              {sending ? 'שולחת…' : 'שלחי לי קישור כניסה'}
+              {sending ? 'שולחת…' : 'שלחי לי קוד כניסה'}
             </button>
-            <p className="text-center text-xs text-slate-500">בלי סיסמה: נשלח למייל שלך קישור שמכניס אותך למערכת.</p>
+            <p className="text-center text-xs text-slate-500">בלי סיסמה: נשלח למייל שלך קוד כניסה בן 6 ספרות.</p>
             <button type="button" data-testid="use-password" onClick={() => setUsePassword(true)} className="block w-full min-h-10 text-center text-xs text-slate-500 hover:underline">
               יש לי סיסמה קיימת
             </button>
@@ -114,7 +149,7 @@ export default function LoginScreen() {
               כניסה
             </button>
             <button type="button" onClick={() => setUsePassword(false)} className="block w-full min-h-10 text-center text-xs text-slate-500 hover:underline">
-              חזרה לכניסה עם קישור במייל
+              חזרה לכניסה עם קוד במייל
             </button>
           </form>
         )}
