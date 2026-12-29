@@ -39,6 +39,7 @@ export default function OnboardingAgreement({ onAccept, isDemo = false }) {
   const [checked, setChecked] = useState(() => Object.fromEntries(CLAUSES.map((c) => [c.id, false])))
   const [capturedSignature, setCapturedSignature] = useState(null) // null = skipped / not yet saved
   const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState(null)
 
   const allChecked = CLAUSES.every((c) => checked[c.id])
 
@@ -47,11 +48,20 @@ export default function OnboardingAgreement({ onAccept, isDemo = false }) {
   }
 
   async function handleAccept() {
-    if (!allChecked) return
+    if (!allChecked || saving) return
     setSaving(true)
+    setSaveError(null)
     try {
-      // capturedSignature is null if user skipped → stored as null in DB
-      await onAccept(capturedSignature)
+      // capturedSignature is null if user skipped → stored as null in DB.
+      // A save that never answers must not leave the button disabled forever: give up after 20 seconds and say so.
+      await Promise.race([
+        onAccept(capturedSignature),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 20000)),
+      ])
+    } catch (err) {
+      console.error('kai: saving the agreement failed', err)
+      const detail = err?.message === 'timeout' ? 'השרת לא ענה' : [err?.code, err?.message].filter(Boolean).join(' · ')
+      setSaveError(`לא הצלחנו לשמור את ההסכמה${detail ? ` (${detail})` : ''}. אפשר ללחוץ שוב. אם זה חוזר, צלמי את ההודעה הזו ושלחי אותה.`)
     } finally {
       setSaving(false)
     }
@@ -127,6 +137,9 @@ export default function OnboardingAgreement({ onAccept, isDemo = false }) {
             <ShieldCheck className="h-4 w-4" />
             {saving ? 'שומר...' : 'אני מסכים/ה — כניסה למערכת'}
           </button>
+          {saveError && (
+            <p role="alert" data-testid="agreement-error" className="mb-2 rounded-lg bg-red-50 px-3 py-2 text-center text-xs text-red-700">{saveError}</p>
+          )}
           {!allChecked && (
             <p className="mt-2 text-center text-xs text-slate-400">
               יש לסמן את כל {CLAUSES.length} הסעיפים לפני הכניסה
