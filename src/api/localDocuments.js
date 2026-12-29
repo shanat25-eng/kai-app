@@ -53,4 +53,13 @@ export function removeLocalDocument(patientId, id) {
   notify()
 }
 
+/** Re-keys the in-memory documents (e.g. from the "new patient" draft to the real patient once it is created). */
+export function moveLocalDocuments(fromId, toId) {
+  const items = tray.get(fromId) ?? []
+  if (items.length === 0) return
+  tray.set(toId, [...items, ...(tray.get(toId) ?? [])])
+  tray.delete(fromId)
+  notify()
+}
+
 export function clearLocalDocuments() { tray.clear(); notify() }

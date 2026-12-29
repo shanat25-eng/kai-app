@@ -25,7 +25,10 @@ function calcAgeForExport(birthDateDDMMYYYY) {
   return `${years} שנים ו-${months} חודשים`
 }
 
-function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinicianTitle, clinicianClinic, clinicianAddress, clinicianPhone, clinicianLogo, localPatientName, localDetails, treatmentPeriod }) {
+function buildPrintableHtml(opts, forPdf = false) {
+  const { doc, patient, clinicianName, licenseNumber, clinicianTitle, clinicianClinic, clinicianAddress, clinicianPhone, clinicianLogo, clinicianSignature, clinicianStamp, localPatientName, localDetails, treatmentPeriod } = opts
+  // Name, license number, signature and stamp appear ONLY on an approved report.
+  if (!(doc.locked || doc.status === 'approved')) throw new Error('Export is allowed only after approval')
   const d = localDetails ?? {}
   const name = localPatientName || d.name || ''
   const title = DOCUMENT_TYPE_CONFIG[doc.documentType]?.label ?? 'מסמך קליני'
@@ -68,6 +71,7 @@ function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinic
   ].filter(Boolean).join('\n')
 
   const sectionsHtml = (doc.sections ?? [])
+    .filter((s) => s.key !== 'shortForCopy' && !/נוסח קצר להעתקה/.test(s.label ?? ''))
     .map((s) => {
       const bodyHtml = escapeHtml(s.text || '').replace(/\n/g, '<br/>')
       let append = ''
@@ -87,7 +91,7 @@ function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinic
 <meta charset="utf-8" />
 <title>${escapeHtml(title)} — ${escapeHtml(patient?.displayCode ?? '')}</title>
 <style>
-  @page { size: A4; margin: 20mm 20mm 22mm 20mm; }
+  ${forPdf ? '@page { size: A4; margin: 0; }' : '@page { size: A4; margin: 20mm 20mm 22mm 20mm; }'}
   body {
     font-family: 'David', 'Arial', 'Segoe UI', Tahoma, sans-serif;
     direction: rtl;
@@ -99,7 +103,7 @@ function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinic
     padding: 0;
     background: #ffffff;
   }
-  .page { max-width: 700px; margin: 0 auto; padding: 20px 10px; }
+  .page { max-width: 700px; margin: 0 auto; padding: ${forPdf ? '18mm 16mm 20mm 16mm' : '20px 10px'}; }
   .top-row {
     display: flex;
     justify-content: space-between;
@@ -185,24 +189,29 @@ function buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinic
     ${sectionsHtml}
     <div class="signature">
       <div>בברכה,</div>
+      <div style="margin:6px 0 2px 0;">
+        ${clinicianSignature
+          ? `<img src="${clinicianSignature}" alt="חתימה" style="max-height:70px;max-width:220px;object-fit:contain;vertical-align:bottom;" />`
+          : '<span class="sig-line">&nbsp;</span> <span style="font-size:9pt;color:#64748b;">חתימה</span>'}
+        &nbsp;&nbsp;
+        ${clinicianStamp
+          ? `<img src="${clinicianStamp}" alt="חותמת" style="max-height:90px;max-width:160px;object-fit:contain;vertical-align:bottom;" />`
+          : '<span class="sig-line" style="width:110px;">&nbsp;</span> <span style="font-size:9pt;color:#64748b;">חותמת</span>'}
+      </div>
       <div class="sig-name">${clinicianName ? escapeHtml(clinicianName) : '_______________________'}</div>
       ${clinicianTitle ? `<div class="sig-role">${escapeHtml(clinicianTitle)}</div>` : '<div class="sig-role">קלינאית תקשורת</div>'}
-      ${licenseNumber ? `<div class="sig-role">מ.ר. ${escapeHtml(licenseNumber)}</div>` : ''}
+      <div class="sig-role">מ.ר. ${licenseNumber ? escapeHtml(licenseNumber) : '____________'}</div>
       ${clinicianClinic ? `<div class="sig-role">${escapeHtml(clinicianClinic)}</div>` : ''}
       ${clinicianAddress ? `<div class="sig-role">${escapeHtml(clinicianAddress)}</div>` : ''}
       ${clinicianPhone ? `<div class="sig-role">${escapeHtml(clinicianPhone)}</div>` : ''}
-      <div>
-        <span class="sig-line">&nbsp;</span>
-        <span style="font-size:9pt;color:#64748b;margin-right:6px;">חתימה וחותמת</span>
-      </div>
     </div>
   </div>
 </body>
 </html>`
 }
 
-export function downloadDocumentAsWord({ doc, patient, clinicianName, licenseNumber, clinicianTitle, clinicianClinic, clinicianAddress, clinicianPhone, clinicianLogo, localPatientName, localDetails, treatmentPeriod }) {
-  const html = buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinicianTitle, clinicianClinic, clinicianAddress, clinicianPhone, clinicianLogo, localPatientName, localDetails, treatmentPeriod })
+export function downloadDocumentAsWord({ doc, patient, clinicianName, licenseNumber, clinicianTitle, clinicianClinic, clinicianAddress, clinicianPhone, clinicianLogo, clinicianSignature, clinicianStamp, localPatientName, localDetails, treatmentPeriod }) {
+  const html = buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinicianTitle, clinicianClinic, clinicianAddress, clinicianPhone, clinicianLogo, clinicianSignature, clinicianStamp, localPatientName, localDetails, treatmentPeriod })
   const wordHtml = `<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40" dir="rtl" lang="he">${html.slice(html.indexOf('<head>'))}`
   const blob = new Blob(['\ufeff', wordHtml], { type: 'application/msword;charset=utf-8' })
   const url = URL.createObjectURL(blob)
@@ -215,17 +224,19 @@ export function downloadDocumentAsWord({ doc, patient, clinicianName, licenseNum
   URL.revokeObjectURL(url)
 }
 
-export function printDocumentAsPdf({ doc, patient, clinicianName, licenseNumber, clinicianTitle, clinicianClinic, clinicianAddress, clinicianPhone, clinicianLogo, localPatientName, localDetails, treatmentPeriod }) {
-  const html = buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinicianTitle, clinicianClinic, clinicianAddress, clinicianPhone, clinicianLogo, localPatientName, localDetails, treatmentPeriod })
-  const win = window.open('', '_blank', 'width=820,height=950')
+export function printDocumentAsPdf({ doc, patient, clinicianName, licenseNumber, clinicianTitle, clinicianClinic, clinicianAddress, clinicianPhone, clinicianLogo, clinicianSignature, clinicianStamp, localPatientName, localDetails, treatmentPeriod, win: preOpenedWindow }) {
+  const html = buildPrintableHtml({ doc, patient, clinicianName, licenseNumber, clinicianTitle, clinicianClinic, clinicianAddress, clinicianPhone, clinicianLogo, clinicianSignature, clinicianStamp, localPatientName, localDetails, treatmentPeriod }, true)
+  // The caller may open the window first, inside the tap itself: phone browsers block windows opened after a wait.
+  const win = preOpenedWindow ?? window.open('', '_blank', 'width=820,height=950')
   if (!win) {
-    throw new Error('הדפדפן חסם חלון קופץ — אפשרי חלונות קופצים או הורידי ל-Word')
+    throw new Error('הדפדפן חסם את פתיחת ה-PDF. אפשרי חלונות קופצים לאתר הזה, או הורידי ל-Word.')
   }
   win.document.open()
   win.document.write(html)
   win.document.close()
   win.focus()
-  setTimeout(() => {
-    win.print()
-  }, 300)
+  // Print only after the signature / stamp / logo images are decoded, otherwise the print preview shows empty spots.
+  const imgs = [...win.document.images]
+  const ready = Promise.all(imgs.map((img) => (img.decode ? img.decode().catch(() => {}) : Promise.resolve())))
+  Promise.race([ready, new Promise((r) => setTimeout(r, 4000))]).then(() => setTimeout(() => win.print(), 300))
 }

@@ -52,7 +52,7 @@ export default function OnboardingTour({ onClose }) {
           type="button"
           onClick={finish}
           aria-label="דלגי על ההדרכה"
-          className="absolute left-3 top-3 rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700 transition-colors"
+          className="absolute left-1 top-1 flex h-11 w-11 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition-colors"
         >
           <X className="h-5 w-5" />
         </button>
@@ -76,7 +76,7 @@ export default function OnboardingTour({ onClose }) {
           <button
             type="button"
             onClick={finish}
-            className="text-sm font-medium text-slate-400 hover:text-slate-600"
+            className="min-h-11 px-3 text-sm font-medium text-slate-600 hover:text-slate-900"
           >
             דלגי
           </button>

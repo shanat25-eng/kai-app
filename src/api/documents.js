@@ -1,3 +1,4 @@
+import { assertDraftAllowed } from './consentGate'
 import { supabase } from './supabaseClient'
 import { logAction } from './auditLog'
 import { DOCUMENT_STATUS } from '../constants/documentStatus'
@@ -77,7 +78,9 @@ function toApp(row) {
     sections: row.sections ?? [],
     versions: row.versions ?? [],
     version: row.version ?? 1,
-    locked: row.locked ?? false,
+    // An approved document is locked. The table has no reliable `locked` value (approveDocument never writes one),
+    // so derive it from the status; otherwise an approved report stayed editable and Word/PDF export was refused.
+    locked: row.status === DOCUMENT_STATUS.APPROVED,
     approvedAt: row.approved_at,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -129,6 +132,7 @@ export async function getDocument(id) {
 }
 
 export async function createDocument(data, clinicianId) {
+  await assertDraftAllowed(data.patientId) // minor without parental consent: no draft
   const sections = data.sections ?? parseTextToSections(data.generatedText)
   const finalText = data.sections ? sectionsToText(data.sections) : data.generatedText
 
@@ -247,6 +251,7 @@ export async function createNewVersion(id, clinicianId) {
   const current = await getDocument(id)
   if (!current) throw new Error(`Document ${id} not found`)
   if (!current.locked) return current
+  await assertDraftAllowed(current.patientId)
 
   const { data: row, error } = await supabase
     .from('documents')

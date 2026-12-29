@@ -133,9 +133,9 @@ export default function PatientCard({ patient, onSelect, onDelete, onOpenDocumen
           <p className="truncate text-xs text-slate-400">
             {[ageRange, treatmentArea].filter(Boolean).join(' · ')}
           </p>
-          {nextMissing
-            ? <p className="text-[11px] font-medium text-purple-600">נדרש: {nextMissing.label}</p>
-            : <p className="text-[11px] font-medium text-green-600">הכל הושלם ✓</p>}
+          <p data-testid="todo-line" className={`text-xs font-medium ${patient.todoTone === 'red' ? 'text-red-700' : patient.todoTone === 'green' ? 'text-green-700' : 'text-amber-700'}`}>
+            {patient.todoLine ?? (nextMissing ? `נדרש: ${nextMissing.label}` : 'הכל הושלם ✓')}
+          </p>
         </button>
 
         {/* Ring */}

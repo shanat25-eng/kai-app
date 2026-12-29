@@ -14,9 +14,12 @@ import {
   CheckSquare,
   Square as EmptySquare,
   FileText,
+  CheckCircle2,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useAppView } from '../context/AppViewContext'
+import { useConsentStatus, assertDraftAllowed, assertRecordingAllowed, ConsentMissingError } from '../api/consentGate'
+import { saveSessionInput, loadSessionInput, clearSessionInput, saveProgress, clearProgress } from '../utils/wizardState'
 import { getPatient } from '../api/patients'
 import { createSession, updateSessionSourceText } from '../api/sessions'
 import { createDocument } from '../api/documents'
@@ -42,7 +45,9 @@ const CHECKLIST_ITEMS = [
 
 export default function CreateSessionSummaryScreen() {
   const { clinician } = useAuth()
-  const { selectedPatientId, backToPatientWorkspace, openDocumentEdit } = useAppView()
+  const { selectedPatientId, backToPatientWorkspace, openDocumentEdit, wizard } = useAppView()
+  const consent = useConsentStatus(selectedPatientId)
+  const [inputReady, setInputReady] = useState(false) // saved input (autosave) has been loaded
 
   const [patient, setPatient] = useState(null)
   const [isLoadingPatient, setIsLoadingPatient] = useState(true)
@@ -108,6 +113,37 @@ export default function CreateSessionSummaryScreen() {
     }
   }, [selectedPatientId])
 
+  // Autosave of this step (date + what happened), encrypted in this browser only, so a refresh or going back loses nothing.
+  useEffect(() => {
+    let cancelled = false
+    setInputReady(false)
+    if (!selectedPatientId) return
+    loadSessionInput(selectedPatientId).then((d) => {
+      if (cancelled) return
+      if (d) {
+        if (d.sessionDate) setSessionDate(d.sessionDate)
+        if (d.sourceText) setSourceText(d.sourceText)
+        if (d.checkedPoints) setCheckedPoints(d.checkedPoints)
+        if (d.savedDocumentId) setSavedDocumentId(d.savedDocumentId)
+      }
+      setInputReady(true)
+    })
+    return () => { cancelled = true }
+  }, [selectedPatientId])
+
+  useEffect(() => {
+    if (!inputReady || !selectedPatientId) return
+    if (!sourceText.trim() && !savedDocumentId) { clearSessionInput(selectedPatientId); return }
+    const t = setTimeout(() => saveSessionInput(selectedPatientId, { sessionDate, sourceText, checkedPoints, savedDocumentId }), 600)
+    return () => clearTimeout(t)
+  }, [inputReady, selectedPatientId, sessionDate, sourceText, checkedPoints, savedDocumentId])
+
+  function startOverFromSaved() {
+    handleReset()
+    clearSessionInput(selectedPatientId)
+    clearProgress(selectedPatientId)
+  }
+
   function validateInput() {
     const errors = {}
     if (!sessionDate) {
@@ -141,6 +177,7 @@ export default function CreateSessionSummaryScreen() {
     if (!validateInput()) return
     setIsGenerating(true)
     try {
+      await assertDraftAllowed(selectedPatientId)
       const result = await generateTreatmentSummary(sourceText)
       if (result.needsClarification) {
         setClarifyQuestions(result.questions)
@@ -152,7 +189,7 @@ export default function CreateSessionSummaryScreen() {
       }
     } catch (err) {
       console.error('kai: generation failed:', err.message, err)
-      setFormErrors({ sourceText: `שגיאה ביצירת הטיוטה: ${err.message}` })
+      setFormErrors({ sourceText: err instanceof ConsentMissingError ? err.message : describeGenerationError(err) })
     } finally {
       setIsGenerating(false)
     }
@@ -174,7 +211,7 @@ export default function CreateSessionSummaryScreen() {
       setStep('draft')
     } catch (err) {
       console.error('kai: generation after clarification failed:', err.message, err)
-      setFormErrors({ sourceText: `שגיאה ביצירת הטיוטה: ${err.message}` })
+      setFormErrors({ sourceText: describeGenerationError(err) })
       setStep('input')
     } finally {
       setIsGenerating(false)
@@ -184,6 +221,7 @@ export default function CreateSessionSummaryScreen() {
   async function handleStartRecording() {
     setRecordError(null)
     try {
+      await assertRecordingAllowed(selectedPatientId)
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       const mediaRecorder = new MediaRecorder(stream)
       audioChunksRef.current = []
@@ -210,7 +248,7 @@ export default function CreateSessionSummaryScreen() {
       setIsRecording(true)
     } catch (err) {
       console.error('kai: microphone access failed', err)
-      setRecordError('לא ניתן לגשת למיקרופון. ייתכן שההרשאה נדחתה או שהדפדפן/הרשת חוסמים גישה.')
+      setRecordError(err instanceof ConsentMissingError ? err.message : describeMicError(err))
     }
   }
 
@@ -232,6 +270,7 @@ export default function CreateSessionSummaryScreen() {
       setRecordError('הקובץ גדול מדי. הגודל המקסימלי הוא 25MB.')
       return
     }
+    try { await assertRecordingAllowed(selectedPatientId) } catch (err) { setRecordError(err.message); return }
     await transcribeAndAppend(file, file.name)
   }
 
@@ -305,6 +344,7 @@ export default function CreateSessionSummaryScreen() {
   async function transcribeAndAppend(audio, filename) {
     setIsTranscribing(true)
     try {
+      await assertRecordingAllowed(selectedPatientId) // no recording / transcription without informed consent
       const formData = new FormData()
       formData.append('file', audio, filename)
       const { transcript, _mock } = await apiUpload('/transcribe', formData)
@@ -318,7 +358,12 @@ export default function CreateSessionSummaryScreen() {
       }
     } catch (err) {
       console.error('kai: transcription failed:', err.message, err)
-      setRecordError(`התמלול נכשל: ${err.message}. הקלידי בתיבת הטקסט ולחצי "צור טיוטה".`)
+      if (err instanceof ConsentMissingError) { setRecordError(err.message); return }
+      if (err?.demo) {
+        setRecordError('במצב הדגמה אי אפשר להפוך הקלטה לטקסט, כי זה משתמש בשירות AI חיצוני. אפשר להקליד את התיאור בתיבה שמתחת.')
+        return
+      }
+      setRecordError('לא הצלחנו להפוך את ההקלטה לטקסט, וההקלטה לא נשמרה. מה עושים: נסי להקליט שוב, או העלי קובץ שמע, או הקלידי את תיאור המפגש בתיבה שמתחת ולחצי "צרי טיוטת דוח".')
     } finally {
       setIsTranscribing(false)
     }
@@ -389,7 +434,10 @@ export default function CreateSessionSummaryScreen() {
       )
 
       setSavedDocumentId(savedDocument.id)
-      setStep('saved')
+      await saveSessionInput(selectedPatientId, { sessionDate, sourceText, checkedPoints, savedDocumentId: savedDocument.id })
+      saveProgress(selectedPatientId, { step: 5, documentId: savedDocument.id })
+      // straight to editing; the edit screen shows a small "saved" confirmation
+      openDocumentEdit(savedDocument.id, { justSaved: true })
     } catch (err) {
       console.error('kai: failed to save session summary draft', err)
       setSaveError(`שמירת הטיוטה נכשלה (${err?.message ?? 'שגיאה לא ידועה'}). נסי שוב.`)
@@ -409,16 +457,28 @@ export default function CreateSessionSummaryScreen() {
 
   return (
     <div className="space-y-6">
-      <BackLink
-        onClick={backToPatientWorkspace}
-        label={step === 'saved' ? 'חזרה למסך העבודה' : 'חזרה למסך העבודה של המטופל'}
-      />
+      {!wizard && (
+        <BackLink
+          onClick={backToPatientWorkspace}
+          label={step === 'saved' ? 'חזרה למסך העבודה' : 'חזרה למסך העבודה של המטופל'}
+        />
+      )}
 
       <PatientContextBar
         patient={patient}
         isLoading={isLoadingPatient}
         loadError={patientLoadError}
       />
+
+      {step === 'input' && savedDocumentId && (
+        <div data-testid="saved-draft-banner" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50 px-4 py-3 text-sm text-blue-900">
+          <span>הטיוטה מהטקסט הזה כבר נשמרה. הטקסט שכתבת נשמר כאן אוטומטית.</span>
+          <span className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => openDocumentEdit(savedDocumentId)} className="min-h-11 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white hover:bg-brand-700">המשך לעריכה</button>
+            <button type="button" onClick={startOverFromSaved} className="min-h-11 rounded-lg border border-blue-300 bg-white px-4 text-sm font-semibold text-blue-800 hover:bg-blue-100">סיכום חדש מההתחלה</button>
+          </span>
+        </div>
+      )}
 
       {step === 'input' && (
         <InputStep
@@ -433,6 +493,9 @@ export default function CreateSessionSummaryScreen() {
           onToggleChecklistPoint={toggleChecklistPoint}
           formErrors={formErrors}
           onGenerate={handleGenerate}
+          draftBlocked={consent.draftBlocked}
+          recordBlocked={consent.recordBlocked}
+          consentReason={consent.recordReason}
           isGenerating={isGenerating}
           isRecording={isRecording}
           isTranscribing={isTranscribing}
@@ -518,6 +581,30 @@ function PatientContextBar({ patient, isLoading, loadError }) {
   )
 }
 
+// Plain-Hebrew explanations. Display text only; the technical detail stays in the console log.
+function describeMicError(err) {
+  const name = err?.name
+  if (!navigator.mediaDevices?.getUserMedia) {
+    return 'הדפדפן הזה לא מאפשר הקלטה (או שהאתר לא נפתח בחיבור מאובטח). מה עושים: פתחי את K.ai בכרום או בספארי עדכניים, או העלי קובץ שמע, או הקלידי את התיאור בתיבה שמתחת.'
+  }
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError' || name === 'SecurityError') {
+    return 'הדפדפן חסם את המיקרופון, ולכן ההקלטה לא התחילה. מה עושים: לחצי על סמל המנעול (או המיקרופון) שליד כתובת האתר בראש הדפדפן, בחרי "אפשר" למיקרופון, ולחצי שוב "התחלת הקלטה". אפשר גם להעלות קובץ שמע, או להקליד את התיאור בתיבה שמתחת.'
+  }
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+    return 'לא נמצא מיקרופון במכשיר. מה עושים: חברי מיקרופון או אוזניות עם מיקרופון ונסי שוב, או העלי קובץ שמע, או הקלידי את התיאור בתיבה שמתחת.'
+  }
+  if (name === 'NotReadableError' || name === 'TrackStartError') {
+    return 'המיקרופון תפוס על ידי תוכנה אחרת. מה עושים: סגרי תוכנות שמשתמשות במיקרופון (למשל שיחת וידאו) ונסי שוב, או הקלידי את התיאור בתיבה שמתחת.'
+  }
+  return 'לא הצלחנו להפעיל את המיקרופון. מה עושים: נסי שוב, או העלי קובץ שמע, או הקלידי את התיאור בתיבה שמתחת.'
+}
+
+function describeGenerationError(err) {
+  if (err?.demo) return 'במצב הדגמה אי אפשר ליצור טיוטה, כי זה משתמש בשירות AI חיצוני. הטקסט שלך נשאר בתיבה.'
+  const code = err?.status ? ` (קוד ${err.status})` : ''
+  return `לא הצלחנו ליצור את הטיוטה${code}. הטקסט שלך נשמר כאן בתיבה ולא נמחק. מה עושים: המתיני רגע ולחצי שוב "צרי טיוטת דוח". אם זה חוזר, העתיקי את הטקסט לקובץ ופני לתמיכה.`
+}
+
 function InputStep({
   sessionDate,
   onSessionDateChange,
@@ -527,6 +614,9 @@ function InputStep({
   onToggleChecklistPoint,
   formErrors,
   onGenerate,
+  draftBlocked,
+  recordBlocked,
+  consentReason,
   isGenerating,
   isRecording,
   isTranscribing,
@@ -547,9 +637,17 @@ function InputStep({
     <section aria-label="הזנת תיאור המפגש" className="space-y-4">
       <div>
         <h1 className="text-lg font-bold text-slate-900">סיכום מפגש טיפולי חדש</h1>
-        <p className="mt-1 text-sm text-slate-500">
-          הקליטי בחופשיות או הקלידי מה קרה במפגש — K.ai יסדר את הכל אוטומטית לטיוטת סיכום מובנית ב-6 סעיפים.
+        <p className="mt-1 text-sm font-semibold text-slate-800">
+          <span className="rounded-md bg-brand-50 px-2 py-0.5 text-brand-700">סוג הדוח: סיכום מפגש טיפולי</span>
         </p>
+        <p className="mt-2 text-sm text-slate-700">
+          הקליטי בחופשיות או הקלידי מה קרה במפגש — K.ai תסדר את הכל לטיוטת סיכום מובנית ב-6 סעיפים.
+        </p>
+        <ol className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm font-medium text-slate-800">
+          <li><span className="font-bold text-brand-700">שלב 1:</span> הקלטה (או הקלדה)</li>
+          <li><span className="font-bold text-brand-700">שלב 2:</span> לחיצה על "צרי טיוטת דוח"</li>
+          <li><span className="font-bold text-brand-700">שלב 3:</span> בדיקת הטיוטה ושמירה</li>
+        </ol>
       </div>
 
       <div className="flex items-start gap-2 rounded-lg border border-caution-500 bg-caution-50 px-3 py-2.5 text-sm text-caution-700">
@@ -558,6 +656,12 @@ function InputStep({
           אין להזין שמות, ת.ז, מספרי טלפון או כל פרט מזהה אחר בטקסט המפגש.
         </p>
       </div>
+
+      {consentReason && (
+        <p role="alert" data-testid="consent-block" className="flex items-start gap-2 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-semibold text-red-800">
+          <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />{consentReason} (הכפתורים חסומים עד להשלמת ההסכמה למעלה.)
+        </p>
+      )}
 
       <div>
         <label htmlFor="sessionDate" className="mb-1 block text-sm font-medium text-slate-700">
@@ -576,7 +680,7 @@ function InputStep({
           }`}
         />
         {formErrors.sessionDate && (
-          <p className="mt-1 flex items-start gap-1 text-xs text-red-600">
+          <p className="mt-1 flex items-start gap-1 text-sm text-red-800" role="alert">
             <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             {formErrors.sessionDate}
           </p>
@@ -591,42 +695,46 @@ function InputStep({
             <button
               type="button"
               onClick={isRecording ? onStopRecording : onStartRecording}
-              disabled={!isRecording && isAudioBusy}
-              aria-label={isRecording ? 'עצור הקלטה' : 'התחלת הקלטה מהמיקרופון'}
-              className={`flex h-20 w-20 items-center justify-center rounded-full text-white shadow-md transition-all disabled:cursor-not-allowed disabled:opacity-60 ${
+              disabled={!isRecording && (isAudioBusy || recordBlocked)}
+              className={`flex min-h-16 w-full max-w-sm items-center justify-center gap-3 rounded-2xl px-8 py-4 text-xl font-bold text-white shadow-md transition-colors focus:outline-none focus-visible:ring-4 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 ${
                 isRecording
-                  ? 'animate-pulse bg-red-600 hover:bg-red-700'
-                  : 'bg-brand-600 hover:bg-brand-700'
+                  ? 'bg-red-700 hover:bg-red-800 focus-visible:ring-red-700'
+                  : 'bg-brand-700 hover:bg-brand-900 focus-visible:ring-brand-700'
               }`}
             >
               {isRecording ? (
-                <Square className="h-8 w-8" aria-hidden="true" />
+                <Square className="h-7 w-7" aria-hidden="true" />
               ) : (
-                <Mic className="h-8 w-8" aria-hidden="true" />
+                <Mic className="h-7 w-7" aria-hidden="true" />
               )}
+              {isRecording ? 'עצירת הקלטה' : 'התחלת הקלטה'}
             </button>
 
-            <div className="space-y-1">
-              <p className="text-sm font-medium text-slate-700">
-                {isRecording
-                  ? 'מקליטה… לחצי שוב לעצירה ותמלול'
-                  : isTranscribing
-                    ? 'מתמללת את ההקלטה…'
-                    : 'לחצי להקלטה חופשית של המפגש'}
-              </p>
+            {/* סטטוס בטקסט + אייקון (לא רק צבע). הקורא-מסך מקריא שינויי מצב. */}
+            <div role="status" aria-live="polite" className="min-h-6 space-y-1">
+              {isRecording && (
+                <p className="flex items-center justify-center gap-2 text-base font-bold text-red-800">
+                  <span aria-hidden="true">●</span> מקליטה עכשיו. כשסיימת, לחצי "עצירת הקלטה".
+                </p>
+              )}
               {isTranscribing && (
-                <span className="inline-flex items-center gap-1.5 text-xs text-brand-700">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                  מעבדת שמע…
-                </span>
+                <p className="flex items-center justify-center gap-2 text-base font-bold text-brand-700">
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  מעבדת את ההקלטה לטקסט… זה לוקח כמה שניות.
+                </p>
+              )}
+              {!isRecording && !isTranscribing && (
+                <p className="text-sm text-slate-700">
+                  {sourceText.trim() ? 'אפשר להוסיף עוד הקלטה, או להמשיך ל"צרי טיוטת דוח".' : 'לחצי על הכפתור כדי להתחיל. אפשר לדבר בחופשיות.'}
+                </p>
               )}
             </div>
 
             <button
               type="button"
               onClick={() => audioFileInputRef.current?.click()}
-              disabled={isAudioBusy}
-              className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={isAudioBusy || recordBlocked}
+              className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Upload className="h-3.5 w-3.5" aria-hidden="true" />
               או העלאת קובץ שמע
@@ -643,10 +751,10 @@ function InputStep({
             />
 
             {recordError && (
-              <p className="flex items-start gap-1 text-xs text-red-600">
-                <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                {recordError}
-              </p>
+              <div role="alert" className="flex w-full items-start gap-2 rounded-lg border border-red-700 bg-red-50 px-3 py-2 text-start text-sm text-red-900">
+                <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <p><span className="font-bold">שימי לב: </span>{recordError}</p>
+              </div>
             )}
           </div>
 
@@ -668,12 +776,12 @@ function InputStep({
               }`}
             />
             {formErrors.sourceText ? (
-              <p className="mt-1 flex items-start gap-1 text-xs text-red-600">
+              <p className="mt-1 flex items-start gap-1 text-sm text-red-800" role="alert">
                 <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 {formErrors.sourceText}
               </p>
             ) : (
-              <p className="mt-1 text-xs text-slate-400">{sourceText.length} תווים</p>
+              <p className="mt-1 text-xs text-slate-600">{sourceText.length} תווים</p>
             )}
 
             {/* העלאת קובץ טקסט */}
@@ -682,7 +790,7 @@ function InputStep({
                 type="button"
                 onClick={() => textFileInputRef.current?.click()}
                 disabled={isExtractingFile || isAudioBusy}
-                className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-60"
+                className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {isExtractingFile ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -723,16 +831,24 @@ function InputStep({
             </div>
           </div>
 
-          <div className="flex justify-end">
+          <div className="flex flex-col items-end gap-2">
             <button
               type="button"
               onClick={onGenerate}
-              disabled={isGenerating || isAudioBusy}
-              className="flex items-center gap-2 rounded-lg bg-brand-600 px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-brand-700 disabled:cursor-not-allowed disabled:opacity-60"
+              disabled={isGenerating || isAudioBusy || draftBlocked}
+              className="flex min-h-12 items-center gap-2 rounded-xl bg-brand-700 px-6 py-3 text-base font-bold text-white transition-colors hover:bg-brand-900 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-700 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <Sparkles className="h-4 w-4" aria-hidden="true" />
-              {isGenerating ? 'מייצרת טיוטה…' : 'צור/י טיוטת סיכום'}
+              <Sparkles className="h-5 w-5" aria-hidden="true" />
+              {isGenerating ? 'מכינה את הטיוטה…' : 'צרי טיוטת דוח'}
             </button>
+            <div role="status" aria-live="polite" className="min-h-5 text-sm font-medium text-slate-800">
+              {isGenerating && (
+                <span className="flex items-center gap-2">
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  מכינה את הטיוטה. זה יכול לקחת עד דקה, נא לא לסגור את הדף.
+                </span>
+              )}
+            </div>
           </div>
         </div>
 
@@ -849,10 +965,15 @@ function DraftStep({
       <div className="flex items-start justify-between gap-3">
         <div>
           <h1 className="text-lg font-bold text-slate-900">טיוטת סיכום מפגש</h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-slate-700">
             מפגש מתאריך {formatDate(sessionDate)} · טיוטה טרם נשמרה
           </p>
         </div>
+      </div>
+
+      <div role="status" className="flex items-start gap-2 rounded-lg border border-success-600 bg-success-50 px-3 py-2.5 text-success-700">
+        <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" />
+        <p className="text-base font-bold">הטיוטה מוכנה. עברי עליה, ואם היא נראית טוב לחצי למטה על "שמירה והמשך לעריכה".</p>
       </div>
 
       {/* באנר הסבר שקוף על מקור הטיוטה. שלב 5: טקסט עודכן לנייטרלי — כבר לא
@@ -869,7 +990,6 @@ function DraftStep({
       <SummarySection label="פעולות והתערבויות שבוצעו" content={summary.actions} />
       <SummarySection label="תגובת המטופל" content={summary.patientResponse} />
       <SummarySection label="מטרות להמשך" content={summary.futureGoals} />
-      <SummarySection label="נוסח קצר להעתקה" content={summary.shortForCopy} />
 
       {/* שלב 6: אין העתקה/הורדה לפני אישור. ההעתקה עברה למסך העריכה, אחרי "קראתי ואני מאשרת". */}
       <p className="text-xs text-slate-500">העתקה והורדה יתאפשרו אחרי אישור המסמך.</p>

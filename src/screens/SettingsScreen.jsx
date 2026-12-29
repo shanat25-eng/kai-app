@@ -23,6 +23,8 @@ export default function SettingsScreen() {
   const [logoData, setLogoData] = useState(null)
   const [logoPreview, setLogoPreview] = useState(null)
   const logoUploadRef = useRef(null)
+  const [stampData, setStampData] = useState(null)
+  const stampUploadRef = useRef(null)
 
   // Agreement / signature
   const [agreementDate, setAgreementDate] = useState(null)
@@ -45,6 +47,7 @@ export default function SettingsScreen() {
     setPhone(clinician.phone || '')
     setLogoData(clinician.logoData || null)
     setLogoPreview(clinician.logoData || null)
+    setStampData(clinician.stampData || null)
 
     if (clinician.isDemo) {
       const row = getDemoAgreement()
@@ -74,13 +77,23 @@ export default function SettingsScreen() {
     reader.readAsDataURL(file)
   }
 
+  function handleStampUpload(e) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    if (!file.type.startsWith('image/')) { setSaveError('יש להעלות קובץ תמונה (JPG, PNG).'); return }
+    if (file.size > 1024 * 1024) { setSaveError('תמונת החותמת גדולה מדי (מקסימום 1MB).'); return }
+    const reader = new FileReader()
+    reader.onload = (ev) => { setStampData(ev.target.result); setSavedOk(false); setSaveError(null) }
+    reader.readAsDataURL(file)
+  }
+
   async function handleSave(e) {
     e.preventDefault()
     setIsSaving(true)
     setSavedOk(false)
     setSaveError(null)
     try {
-      await updateProfile({ fullName, licenseNumber, title, clinicName, address, phone, logoData })
+      await updateProfile({ fullName, licenseNumber, title, clinicName, address, phone, logoData, stampData })
       setSavedOk(true)
     } catch (err) {
       console.error('kai: failed to update clinician profile', err)
@@ -221,6 +234,26 @@ export default function SettingsScreen() {
             <p className="mt-1 text-xs text-slate-400">PNG / JPG מומלץ, מקסימום 1MB. הלוגו יופיע בלבד בדוחות — ללא כל אזכור K.ai.</p>
           </div>
 
+          {/* Stamp upload */}
+          <div>
+            <label className="mb-1 block text-sm font-medium text-slate-700">חותמת (תופיע בסוף דוח מאושר בלבד)</label>
+            <div className="flex items-center gap-3">
+              {stampData
+                ? <img src={stampData} alt="חותמת" data-testid="stamp-preview" className="max-h-16 max-w-[160px] rounded border border-slate-200 bg-white object-contain p-1" />
+                : <span data-testid="stamp-missing" className="rounded-md bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">לא נשמרה חותמת. בדוחות תופיע שורה ריקה.</span>}
+              <button type="button" onClick={() => stampUploadRef.current?.click()}
+                className="flex min-h-11 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-medium text-slate-600 hover:bg-slate-100">
+                <Upload className="h-3.5 w-3.5" />
+                {stampData ? 'החלף חותמת' : 'העלה חותמת'}
+              </button>
+              {stampData && (
+                <button type="button" onClick={() => { setStampData(null); setSavedOk(false) }} className="min-h-11 text-xs text-red-500 hover:underline">הסר</button>
+              )}
+            </div>
+            <input ref={stampUploadRef} type="file" accept="image/*" className="hidden" onChange={handleStampUpload} />
+            <p className="mt-1 text-xs text-slate-400">תמונה של החותמת (PNG עם רקע שקוף מומלץ), עד 1MB. החתימה נקבעת למטה, בחלק "חתימה".</p>
+          </div>
+
           <p className="text-xs text-slate-400">חשבון מחובר: {clinician?.email ?? '—'}</p>
         </section>
 
@@ -285,7 +318,7 @@ export default function SettingsScreen() {
               />
             )}
             {!currentSignature && !showSigEditor && (
-              <p className="text-xs text-slate-400">אין חתימה שמורה</p>
+              <p data-testid="signature-missing" className="inline-block rounded-md bg-amber-100 px-2 py-1 text-xs font-semibold text-amber-900">לא נשמרה חתימה. בדוחות תופיע שורה ריקה.</p>
             )}
 
             {/* Inline signature editor */}

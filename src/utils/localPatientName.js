@@ -91,7 +91,7 @@ export function clearAllLocalPatientData() {
     const keysToRemove = []
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i)
-      if (key && (key.startsWith(PREFIX) || key.startsWith(LEGACY_PREFIX))) {
+      if (key && (key.startsWith(PREFIX) || key.startsWith(LEGACY_PREFIX) || key.startsWith('kai:wizard:'))) {
         keysToRemove.push(key)
       }
     }

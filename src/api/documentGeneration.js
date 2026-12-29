@@ -156,10 +156,6 @@ export function formatSummaryAsText(summary) {
     'מטרות להמשך',
     '-------------',
     summary.futureGoals,
-    '',
-    'נוסח קצר להעתקה',
-    '-----------------',
-    summary.shortForCopy,
   ].join('\n')
 }
 
@@ -170,7 +166,6 @@ export const SUMMARY_SECTIONS = [
   { key: 'actions', label: 'פעולות והתערבויות שבוצעו' },
   { key: 'patientResponse', label: 'תגובת המטופל' },
   { key: 'futureGoals', label: 'מטרות להמשך' },
-  { key: 'shortForCopy', label: 'נוסח קצר להעתקה' },
 ]
 
 /**

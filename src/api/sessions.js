@@ -1,3 +1,4 @@
+import { assertDraftAllowed } from './consentGate'
 import { supabase } from './supabaseClient'
 import { logAction } from './auditLog'
 
@@ -60,6 +61,7 @@ export async function listTodaySessions() {
 }
 
 export async function createSession(data, clinicianId) {
+  await assertDraftAllowed(data.patientId)
   const { data: row, error } = await supabase
     .from('sessions')
     .insert({

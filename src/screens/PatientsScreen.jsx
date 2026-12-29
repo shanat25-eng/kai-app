@@ -2,7 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { UserRoundPlus, SearchX, TriangleAlert, Clock, PenLine, CheckCircle2, ChevronDown, ChevronUp, ListChecks, X, Sparkles, HelpCircle } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useAppView } from '../context/AppViewContext'
-import { listPatients, createPatient, deletePatient } from '../api/patients'
+import { listPatients, deletePatient } from '../api/patients'
+import { hasConsentFile } from '../api/patientFiles'
+import { getRecordingConsent } from '../api/consent'
 import { listSessionsByPatient } from '../api/sessions'
 import { listDocumentsByPatient } from '../api/documents'
 import { DOCUMENT_STATUS } from '../constants/documentStatus'
@@ -10,13 +12,14 @@ import { DOCUMENT_TYPE } from '../constants/documentType'
 import PatientCard from '../components/patients/PatientCard'
 import PatientsFilterBar from '../components/patients/PatientsFilterBar'
 import PatientsEmptyState from '../components/patients/PatientsEmptyState'
-import PatientFormModal from '../components/patients/PatientFormModal'
 import OnboardingTour, { shouldShowOnboarding } from '../components/onboarding/OnboardingTour'
 
 async function enrichPatient(patient) {
-  const [sessions, documents] = await Promise.all([
+  const [sessions, documents, parentOk, recordingConsent] = await Promise.all([
     listSessionsByPatient(patient.id),
     listDocumentsByPatient(patient.id),
+    patient.isMinor ? hasConsentFile(patient.id).catch(() => false) : Promise.resolve(true),
+    getRecordingConsent(patient.id).catch(() => null),
   ])
 
   const lastSessionDate =
@@ -65,8 +68,18 @@ async function enrichPatient(patient) {
     statusLine = missing.length > 0 ? `חסר: ${missing.join(', ')}` : null
   }
 
+  // ONE line on the card: the most important thing still left to do for this patient
+  let todoLine, todoTone
+  if (patient.isMinor && !parentOk) { todoLine = 'חסר טופס הסכמת הורה'; todoTone = 'red' }
+  else if (!recordingConsent) { todoLine = 'חסרה הסכמה מדעת להקלטה'; todoTone = 'red' }
+  else if (pendingDoc) { todoLine = pendingDoc.status === DOCUMENT_STATUS.REVIEWED ? 'יש מסמך שמחכה לאישור שלך' : 'יש טיוטה שלא הושלמה'; todoTone = 'amber' }
+  else if (!hasInitialAssessment) { todoLine = 'חסר אבחון ראשוני'; todoTone = 'amber' }
+  else { todoLine = 'אין משימות פתוחות. אפשר ליצור סיכום מפגש'; todoTone = 'green' }
+
   return {
     ...patient,
+    todoLine,
+    todoTone,
     lastSessionDate,
     documentsCount: documents.length,
     representativeStatus,
@@ -108,7 +121,7 @@ const BASKETS = [
 
 export default function PatientsScreen() {
   const { clinician } = useAuth()
-  const { openPatientWorkspace, openDocumentByPatient, openCreateDocumentForPatient } = useAppView()
+  const { openPatientHome, openDocumentByPatient, openCreateDocumentForPatient, startNewPatientWizard } = useAppView()
   const listRef = useRef(null)
 
   const [patients, setPatients] = useState([])
@@ -124,7 +137,6 @@ export default function PatientsScreen() {
 
   const [showTaskDrawer, setShowTaskDrawer] = useState(false)
 
-  const [isModalOpen, setIsModalOpen] = useState(false)
   const [deleteCandidate, setDeleteCandidate] = useState(null)
   const [isDeleting, setIsDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState(null)
@@ -269,7 +281,7 @@ export default function PatientsScreen() {
     if ((basketKey === 'draft' || basketKey === 'review') && patient.pendingDocId) {
       openDocumentByPatient(patient.id, patient.pendingDocId)
     } else {
-      openPatientWorkspace(patient.id)
+      openPatientHome(patient.id)
     }
   }
 
@@ -283,11 +295,6 @@ export default function PatientsScreen() {
     setBasketFilter((prev) => (prev === key ? null : key))
     setShowTaskDrawer(false)
     setTimeout(() => listRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60)
-  }
-
-  async function handleCreatePatient(formData) {
-    await createPatient(formData, clinician.id)
-    await loadPatients()
   }
 
   async function handleConfirmDelete() {
@@ -350,7 +357,7 @@ export default function PatientsScreen() {
           )}
           <button
             type="button"
-            onClick={() => setIsModalOpen(true)}
+            onClick={() => startNewPatientWizard()}
             className="flex items-center gap-1.5 rounded-lg bg-brand-600 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-brand-700"
           >
             <UserRoundPlus className="h-4 w-4" aria-hidden="true" />
@@ -365,7 +372,7 @@ export default function PatientsScreen() {
         </div>
       )}
 
-      {hasNoPatientsAtAll && <PatientsEmptyState onAddPatient={() => setIsModalOpen(true)} />}
+      {hasNoPatientsAtAll && <PatientsEmptyState onAddPatient={() => startNewPatientWizard()} />}
 
       {/* ── Retention warnings ── */}
       {!isLoading && retentionWarnings.length > 0 && (
@@ -383,7 +390,7 @@ export default function PatientsScreen() {
                   <button
                     key={p.id}
                     type="button"
-                    onClick={() => openPatientWorkspace(p.id)}
+                    onClick={() => openPatientHome(p.id)}
                     className={`rounded-md px-2.5 py-0.5 text-xs font-semibold transition-colors ${
                       p.isCritical
                         ? 'bg-red-100 text-red-700 hover:bg-red-200'
@@ -464,7 +471,7 @@ export default function PatientsScreen() {
                 <PatientCard
                   key={patient.id}
                   patient={patient}
-                  onSelect={() => openPatientWorkspace(patient.id)}
+                  onSelect={() => openPatientHome(patient.id)}
                   onDelete={() => { setDeleteError(null); setDeleteCandidate(patient) }}
                   onOpenDocument={(docType) => openCreateDocumentForPatient(patient.id, docType)}
                 />
@@ -494,7 +501,7 @@ export default function PatientsScreen() {
                     <PatientCard
                       key={patient.id}
                       patient={patient}
-                      onSelect={() => openPatientWorkspace(patient.id)}
+                      onSelect={() => openPatientHome(patient.id)}
                       onDelete={() => { setDeleteError(null); setDeleteCandidate(patient) }}
                       onOpenDocument={(docType) => openCreateDocumentForPatient(patient.id, docType)}
                     />
@@ -506,9 +513,6 @@ export default function PatientsScreen() {
         </div>
       )}
 
-      {isModalOpen && (
-        <PatientFormModal onClose={() => setIsModalOpen(false)} onSubmit={handleCreatePatient} />
-      )}
 
       {showOnboarding && (
         <OnboardingTour onClose={() => setShowOnboarding(false)} />

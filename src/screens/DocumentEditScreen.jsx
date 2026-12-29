@@ -19,7 +19,9 @@ import {
 import { rephraseSection, angelHelp } from '../api/documentGeneration'
 import { apiUpload } from '../api/client'
 import { useAuth } from '../context/AuthContext'
-import { useAppView } from '../context/AppViewContext'
+import { useAppView, VIEWS } from '../context/AppViewContext'
+import { saveProgress, clearProgress, clearSessionInput } from '../utils/wizardState'
+import { getAgreement, getDemoAgreement } from '../api/agreements'
 import { getPatient } from '../api/patients'
 import { listDocumentsByPatient } from '../api/documents'
 import { listSessionsByPatient } from '../api/sessions'
@@ -59,9 +61,10 @@ import PatientHeaderDetails from '../components/documents/PatientHeaderDetails'
 // שבדיקת הפרטיות תרוץ *לפני* שהטקסט נשמר ב-localStorage, ולא אחרי.
 export default function DocumentEditScreen() {
   const { clinician } = useAuth()
-  const { selectedPatientId, selectedDocumentId, backToPatientWorkspace } = useAppView()
+  const { selectedPatientId, selectedDocumentId, backToPatientWorkspace, justSaved, clearJustSaved, wizard, syncFlowWithDocument, setActiveView } = useAppView()
 
   const [patient, setPatient] = useState(null)
+  const [mySignature, setMySignature] = useState(null) // saved signature image (Settings → signature); printed only on approved reports
   const [headerOverrides, setHeaderOverrides] = useState({}) // details approved from documents; this report only, never sent to the cloud
   // שם "currentDocument" ולא "document" בכוונה — "document" מסתיר את window.document.
   const [currentDocument, setCurrentDocument] = useState(null)
@@ -116,12 +119,17 @@ export default function DocumentEditScreen() {
         ])
         if (cancelled) return
         if (!loadedDocument) {
+          clearProgress(selectedPatientId)
           setStep('error')
           setLoadError('המסמך לא נמצא. ייתכן שנמחק. חזרי למסך העבודה.')
           return
         }
         setPatient(loadedPatient)
         setCurrentDocument(loadedDocument)
+        if (wizard) syncFlowWithDocument(loadedDocument.documentType)
+        // remember where she stopped: an unfinished draft is resumed next time this patient is opened
+        if (!loadedDocument.locked) saveProgress(selectedPatientId, { step: 5, documentId: selectedDocumentId })
+        else clearProgress(selectedPatientId)
         setStep('ready')
       } catch (err) {
         if (cancelled) return
@@ -137,10 +145,18 @@ export default function DocumentEditScreen() {
     }
   }, [selectedPatientId, selectedDocumentId])
 
+  // אחרי שמירת טיוטה חדשה: אישור קטן ("נשמרה") במקום מסך נפרד
+  useEffect(() => {
+    if (justSaved) {
+      setNotice('הטיוטה נשמרה. אפשר לערוך ולאשר.')
+      clearJustSaved()
+    }
+  }, [justSaved]) // eslint-disable-line react-hooks/exhaustive-deps
+
   // הודעה קצרה שנעלמת לבד
   useEffect(() => {
     if (!notice) return undefined
-    const t = setTimeout(() => setNotice(null), 2500)
+    const t = setTimeout(() => setNotice(null), 6000)
     return () => clearTimeout(t)
   }, [notice])
 
@@ -315,6 +331,8 @@ export default function DocumentEditScreen() {
     try {
       const approved = await approveDocument(currentDocument.id, clinician.id)
       setCurrentDocument(approved)
+      clearProgress(selectedPatientId) // finished: the next time she opens this patient it goes to a NEW summary
+      clearSessionInput(selectedPatientId)
       setJustApproved(true)
       setJustSavedKey(null)
       setConfirmedRead(false)
@@ -345,7 +363,16 @@ export default function DocumentEditScreen() {
     return `${header}\n\n${sectionsToText(currentDocument.sections)}`
   }
 
+  useEffect(() => {
+    if (!clinician) return
+    let cancelled = false
+    const load = clinician.isDemo ? Promise.resolve(getDemoAgreement()) : getAgreement(clinician.id)
+    load.then((row) => { if (!cancelled) setMySignature(row?.signature_data ?? null) }).catch(() => {})
+    return () => { cancelled = true }
+  }, [clinician?.id, clinician?.isDemo])
+
   async function handleCopy() {
+    if (!currentDocument?.locked) { setNotice('ההעתקה זמינה רק אחרי אישור ונעילה של המסמך.'); return }
     try {
       await navigator.clipboard.writeText(exportText())
       await logDocumentExport(currentDocument.id, clinician.id)
@@ -365,6 +392,8 @@ export default function DocumentEditScreen() {
       clinicianAddress: clinician?.address || '',
       clinicianPhone: clinician?.phone || '',
       clinicianLogo: clinician?.logoData || null,
+      clinicianSignature: mySignature,
+      clinicianStamp: clinician?.stampData || null,
     }
   }
 
@@ -392,6 +421,7 @@ export default function DocumentEditScreen() {
   }
 
   async function handleDownloadWord() {
+    if (!currentDocument?.locked) { setNotice('ההורדה זמינה רק אחרי אישור ונעילה של המסמך.'); return }
     const localDetails = { ...(await getLocalPatientDetails(patient?.displayCode)), ...headerOverrides }
     const treatmentPeriod = await computeTreatmentPeriod()
     downloadDocumentAsWord({
@@ -402,11 +432,19 @@ export default function DocumentEditScreen() {
       localPatientName: localDetails.name,
       localDetails,
     })
-    await logDocumentExport(currentDocument.id, clinician.id)
-    setNotice('קובץ Word הורד בהצלחה')
+    try {
+      await logDocumentExport(currentDocument.id, clinician.id)
+    } catch (err) {
+      console.error('kai: export log failed', err)
+    }
+    setNotice('קובץ Word הורד. חפשי אותו בתיקיית ההורדות של המכשיר.')
   }
 
   async function handlePrintPdf() {
+    if (!currentDocument?.locked) { setNotice('ההורדה זמינה רק אחרי אישור ונעילה של המסמך.'); return }
+    // Open the PDF window right now, inside the tap. Phone browsers (iPhone especially) block it if we wait first.
+    const win = window.open('', '_blank')
+    if (win) win.document.write('<p style="font-family:sans-serif;direction:rtl;padding:24px">מכינה את ה-PDF…</p>')
     try {
       const localDetails = { ...(await getLocalPatientDetails(patient?.displayCode)), ...headerOverrides }
       const treatmentPeriod = await computeTreatmentPeriod()
@@ -417,10 +455,12 @@ export default function DocumentEditScreen() {
         ...clinicianExportFields(),
         localPatientName: localDetails.name,
         localDetails,
+        win,
       })
-      await logDocumentExport(currentDocument.id, clinician.id)
+      logDocumentExport(currentDocument.id, clinician.id).catch((e) => console.error('kai: export log failed', e))
     } catch (err) {
-      setNotice(err?.message || 'לא ניתן לפתוח תצוגת PDF')
+      win?.close()
+      setNotice(err?.message || 'לא ניתן לפתוח תצוגת PDF. נסי להוריד ל-Word.')
     }
   }
 
@@ -505,7 +545,7 @@ export default function DocumentEditScreen() {
 
   return (
     <div className="space-y-6">
-      <BackLink onClick={backToPatientWorkspace} label="חזרה למטופל" />
+      {!wizard && <BackLink onClick={backToPatientWorkspace} label="חזרה למטופל" />}
 
       <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
         <span className="rounded-lg bg-brand-50 px-2.5 py-1 text-sm font-bold text-brand-700">
@@ -834,6 +874,25 @@ export default function DocumentEditScreen() {
           </div>
         </div>
       )}
+
+      {(() => {
+        const missing = [
+          !clinician?.displayName && 'שם',
+          !clinician?.licenseNumber && 'מספר רישיון',
+          !mySignature && 'תמונת חתימה (לא נשמרה בהגדרות)',
+          !clinician?.stampData && 'תמונת חותמת (לא נשמרה בהגדרות)',
+        ].filter(Boolean)
+        return missing.length > 0 ? (
+          <div data-testid="profile-missing" role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <span>
+              <span className="font-bold">הפרופיל שלך לא שלם.</span> חסר: {missing.join(', ')}. במסמך שיורד (Word / PDF) יופיעו במקומם שורות ריקות, בלי חתימה או חותמת. כדאי להשלים בהגדרות לפני ההורדה.
+            </span>
+            <button type="button" onClick={() => setActiveView(VIEWS.SETTINGS)} className="min-h-11 rounded-lg border border-amber-400 bg-white px-3 text-sm font-semibold text-amber-900 hover:bg-amber-100">
+              להשלמת הפרופיל בהגדרות
+            </button>
+          </div>
+        ) : null
+      })()}
 
       <ExportBar locked={locked} onCopy={handleCopy} onDownloadWord={handleDownloadWord} onPrintPdf={handlePrintPdf} />
 
@@ -1205,14 +1264,17 @@ function ExportBar({ locked, onCopy, onDownloadWord, onPrintPdf }) {
     'flex items-center gap-1.5 rounded-lg border px-3 py-2 text-sm font-medium transition-colors disabled:cursor-not-allowed'
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
-      <p className="text-xs text-slate-500">
-        אפשר להעתיק, להוריד ל-Word או לשמור כ-PDF בכל שלב.
+      <p data-testid="export-note" className="text-xs text-slate-500">
+        {locked
+          ? 'אפשר להעתיק, להוריד ל-Word או לשמור כ-PDF. השם, מספר הרישיון, החתימה והחותמת מופיעים בסוף המסמך.'
+          : 'ההעתקה וההורדה (Word / PDF) זמינות רק אחרי אישור ונעילה של המסמך. החתימה והחותמת מופיעות רק בדוח מאושר.'}
       </p>
       <div className="flex flex-wrap gap-2">
         <button
           type="button"
           onClick={onCopy}
-          className={`${btn} border-slate-200 bg-white text-slate-700 hover:bg-slate-50`}
+          disabled={!locked}
+          className={`${btn} border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50`}
         >
           <Copy className="h-4 w-4" aria-hidden="true" />
           העתקה
@@ -1220,7 +1282,8 @@ function ExportBar({ locked, onCopy, onDownloadWord, onPrintPdf }) {
         <button
           type="button"
           onClick={onDownloadWord}
-          className={`${btn} border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100`}
+          disabled={!locked}
+          className={`${btn} border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100 disabled:opacity-50`}
         >
           <Download className="h-4 w-4" aria-hidden="true" />
           הורדה ל-Word
@@ -1228,7 +1291,8 @@ function ExportBar({ locked, onCopy, onDownloadWord, onPrintPdf }) {
         <button
           type="button"
           onClick={onPrintPdf}
-          className={`${btn} border-slate-200 bg-white text-slate-700 hover:bg-slate-50`}
+          disabled={!locked}
+          className={`${btn} border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:opacity-50`}
         >
           <Download className="h-4 w-4" aria-hidden="true" />
           שמירה כ-PDF

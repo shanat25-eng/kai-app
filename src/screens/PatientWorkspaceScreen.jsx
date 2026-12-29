@@ -162,6 +162,16 @@ export default function PatientWorkspaceScreen() {
 
       {!isLoading && !loadError && patient && (
         <>
+          {/* הפעולה הראשית: תמיד הראשונה במסך */}
+          <button
+            type="button"
+            onClick={openCreateSessionSummary}
+            className="flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-brand-600 px-5 py-3 text-lg font-bold text-white shadow transition-colors hover:bg-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2"
+          >
+            <PlusCircle className="h-6 w-6" aria-hidden="true" />
+            סיכום מפגש חדש
+          </button>
+
           {/* ── שלב א: אישורים ── */}
           <StepSection label="א" title="אישורים" status={consentStatus}>
             {needsConsent && (

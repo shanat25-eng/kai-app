@@ -69,13 +69,14 @@ export function AuthProvider({ children }) {
         address: session.user.user_metadata?.address ?? '',
         phone: session.user.user_metadata?.phone ?? '',
         logoData: session.user.user_metadata?.logo_data ?? null,
+        stampData: session.user.user_metadata?.stamp_data ?? null,
         privacyAcceptedAt: session.user.user_metadata?.privacy_accepted_at ?? null,
         role: 'קלינאית תקשורת',
         isDemo: isDemoMode,
       }
     : null
 
-  async function updateProfile({ fullName, licenseNumber, title, clinicName, address, phone, logoData, privacyAcceptedAt }) {
+  async function updateProfile({ fullName, licenseNumber, title, clinicName, address, phone, logoData, stampData, privacyAcceptedAt }) {
     const data = {}
     if (fullName !== undefined) data.full_name = fullName.trim()
     if (licenseNumber !== undefined) data.license_number = licenseNumber.trim()
@@ -84,6 +85,7 @@ export function AuthProvider({ children }) {
     if (address !== undefined) data.address = address.trim()
     if (phone !== undefined) data.phone = phone.trim()
     if (logoData !== undefined) data.logo_data = logoData
+    if (stampData !== undefined) data.stamp_data = stampData
     if (privacyAcceptedAt !== undefined) data.privacy_accepted_at = privacyAcceptedAt
     const { data: res, error: updErr } = await supabase.auth.updateUser({ data })
     if (updErr) throw updErr

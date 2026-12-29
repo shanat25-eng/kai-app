@@ -43,6 +43,7 @@ export default function PatientHeaderDetails({ patient, documentId, overrides, o
   const [savedToCard, setSavedToCard] = useState(false)
   const [unreadable, setUnreadable] = useState(false)
   const pickRef = useRef(null)
+  const [expanded, setExpanded] = useState(false) // collapsed by default: a long list of "missing" rows pushed the report itself off a phone screen
 
   useEffect(() => {
     let cancelled = false
@@ -56,8 +57,10 @@ export default function PatientHeaderDetails({ patient, documentId, overrides, o
     setError(null)
     setSavedToCard(false)
     try {
-      // Everything below happens in THIS browser: no text from the documents is sent to the AI service or to our server.
-      // Documents are not stored: use what she picked now + what is already in memory this session. Picked files are discarded.
+      // Everything below happens in THIS browser: files are downloaded from the patient file, read locally, matched with
+      // fixed rules. No text from the documents is sent to the AI service or to our server.
+      // documents are not stored: use what she picked now + what is already in memory this session.
+      // Picked files are read and DISCARDED (not added to the in-memory list).
       const sources = listLocalDocuments(patient.id).map((d) => ({ label: d.fileName, text: d.text }))
       const manual = []
       for (const f of pickedFiles ?? []) {
@@ -126,6 +129,8 @@ export default function PatientHeaderDetails({ patient, documentId, overrides, o
 
   const shown = { ...(card ?? {}), ...overrides }
   const age = calcAge(shown.birthDate)
+  const filledCount = FIELDS.filter(({ key }) => (shown[key] ?? '').toString().trim()).length
+  const showList = expanded || filledCount === FIELDS.length
 
   return (
     <section aria-label="פרטי מטופל בכותרת הדוח" className="rounded-xl border border-slate-200 bg-white p-4">
@@ -138,7 +143,7 @@ export default function PatientHeaderDetails({ patient, documentId, overrides, o
           type="button"
           onClick={() => pickRef.current?.click()}
           disabled={isReading || !patient?.id}
-          className="flex items-center gap-1.5 rounded-lg border border-brand-200 bg-brand-50 px-3 py-1.5 text-xs font-medium text-brand-700 transition-colors hover:bg-brand-100 disabled:opacity-60"
+          className="flex min-h-10 items-center gap-1.5 rounded-lg border border-brand-300 bg-brand-50 px-3 py-2 text-sm font-medium text-brand-700 transition-colors hover:bg-brand-100 disabled:opacity-60"
         >
           {isReading ? <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" /> : <FileSearch className="h-3.5 w-3.5" aria-hidden="true" />}
           {isReading ? 'קוראת את המסמכים…' : 'העתק פרטים מהמסמכים'}
@@ -153,13 +158,30 @@ export default function PatientHeaderDetails({ patient, documentId, overrides, o
         className="hidden"
         onChange={(e) => { const f = [...e.target.files]; e.target.value = ''; if (f.length) handleReadFromDocuments(f) }}
       />
-      <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
+      {!showList && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-700">
+          <p>
+            {filledCount === 0
+              ? 'עוד לא הוזנו פרטים. מה שחסר יופיע בקובץ כקו ריק (____) ואפשר להשלים אותו ידנית.'
+              : `הוזנו ${filledCount} מתוך ${FIELDS.length} פרטים. מה שחסר יופיע בקובץ כקו ריק (____).`}
+          </p>
+          <button
+            type="button"
+            onClick={() => setExpanded(true)}
+            aria-expanded={false}
+            className="min-h-10 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-800 hover:bg-slate-50"
+          >
+            הצגת הפרטים
+          </button>
+        </div>
+      )}
+      <dl className={`grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2 ${showList ? '' : 'hidden'}`}>
         {FIELDS.map(({ key, label }) => {
           const fromDocs = overrides[key] && overrides[key] !== (card?.[key] ?? '')
           return (
             <div key={key} className="flex gap-2">
               <dt className="text-slate-500">{label.replace(' (DD/MM/YYYY)', '')}:</dt>
-              <dd className={shown[key] ? 'text-slate-900' : 'text-slate-300'}>
+              <dd className={shown[key] ? 'text-slate-900' : 'text-slate-600'}>
                 {shown[key] || 'חסר'}
                 {key === 'birthDate' && age ? ` (גיל ${age})` : ''}
                 {fromDocs && <span className="mr-1 text-xs text-brand-600"> · מהמסמכים</span>}
@@ -168,7 +190,7 @@ export default function PatientHeaderDetails({ patient, documentId, overrides, o
           )
         })}
       </dl>
-      <p className="mt-2 text-xs text-slate-400">
+      <p className="mt-2 text-xs text-slate-600">
         הפרטים נשמרים בדפדפן בלבד (מוצפנים) ואינם נשמרים בענן. הם מופיעים בכותרת של קובץ ה-Word/PDF.
       </p>
       {unreadable && (

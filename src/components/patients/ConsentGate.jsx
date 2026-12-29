@@ -1,4 +1,4 @@
-import { AlertTriangle, Link2 } from 'lucide-react'
+import { AlertTriangle } from 'lucide-react'
 
 /**
  * Soft amber banner shown when a minor patient has no consent file.
@@ -9,33 +9,26 @@ export default function ConsentBanner({ onScrollToFiles }) {
   return (
     <div
       dir="rtl"
-      className="flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3"
+      className="flex flex-col gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 sm:flex-row sm:items-center"
     >
-      <AlertTriangle className="h-4 w-4 shrink-0 text-amber-500" aria-hidden="true" />
+      <div className="flex flex-1 items-start gap-3">
+      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
 
-      <p className="flex-1 text-sm text-amber-800">
+      <p className="flex-1 text-sm text-amber-900">
         <span className="font-semibold">חסרה הסכמת הורה —</span>{' '}
         מטופל קטין. יש להעלות טופס הסכמה חתום לפני שימוש מלא במערכת.
       </p>
+      </div>
 
       <div className="flex shrink-0 gap-2">
         <button
           type="button"
           onClick={onScrollToFiles}
-          className="rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-amber-700"
+          className="min-h-11 w-full rounded-lg bg-amber-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-amber-800 sm:w-auto"
         >
-          העלאת מסמך
+          העלאת טופס הסכמה
         </button>
-
-        <button
-          type="button"
-          disabled
-          title="תכונה זו תהיה זמינה בקרוב"
-          className="flex items-center gap-1 rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-medium text-amber-400 opacity-60 cursor-not-allowed"
-        >
-          <Link2 className="h-3 w-3" />
-          שלח לינק להורה
-        </button>
+        {/* "שלח לינק להורה" (future feature) was a disabled button; hidden until it exists, so there is no dead-end button. */}
       </div>
     </div>
   )

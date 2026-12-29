@@ -500,8 +500,8 @@ function LocalNameField({ displayCode, patient, clinician }) {
       return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
     }
 
-    const clinicianName = clinician?.full_name || ''
-    const licenseNumber = clinician?.license_number || ''
+    const clinicianName = clinician?.displayName || ''
+    const licenseNumber = clinician?.licenseNumber || ''
     const name = details.name || ''
 
     const htmlTag = forWord
@@ -521,9 +521,9 @@ ${htmlTag}
 <meta charset="utf-8" />
 <title>פרטי מטופל — ${esc(displayCode)}</title>
 <style>
-  @page { size: A4; margin: 18mm 18mm 20mm 18mm; }
+  @page { size: A4; margin: ${forWord ? '18mm 18mm 20mm 18mm' : '0'}; }
   body { font-family: 'David', 'Arial', 'Segoe UI', Tahoma, sans-serif; direction: rtl; text-align: right; color: #1e293b; line-height: 1.65; font-size: 12pt; margin: 0; padding: 0; background: #ffffff; }
-  .page { max-width: 720px; margin: 0 auto; padding: 16px 8px; }
+  .page { max-width: 720px; margin: 0 auto; padding: ${forWord ? '16px 8px' : '16mm 16mm 18mm 16mm'}; }
   .top-row { display: flex; justify-content: space-between; font-size: 10.5pt; color: #475569; margin-bottom: 8px; }
   .header { border-bottom: 2px solid #4f46e5; padding-bottom: 12px; margin-bottom: 18px; }
   .header h1 { margin: 0 0 10px 0; font-size: 17pt; color: #1e1b4b; text-align: center; }
@@ -576,15 +576,11 @@ ${htmlTag}
           <td style="width:50%;padding:4px 0 4px 8px;vertical-align:top;border-right:1px solid #e2e8f0;">
             <div style="font-size:10.5pt;color:#475569;margin-bottom:2px;">תאריך:</div>
             <div>${esc(dateStr)}</div>
-            <div style="margin-top:28px;border-bottom:1px solid #334155;width:140px;">&nbsp;</div>
-            <div style="font-size:9pt;color:#64748b;margin-top:3px;">חתימה וחותמת</div>
           </td>
         </tr>
       </table>
     </div>
-    <div class="footer-note" style="text-align:center;">
-      הופק באמצעות K.ai &nbsp;|&nbsp; &copy; 2026 K.ai &nbsp;|&nbsp; פיילוט — לשימוש בדיקה בלבד
-    </div>
+
   </div>
 </body>
 </html>`

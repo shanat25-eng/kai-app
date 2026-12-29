@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { useAppView } from '../context/AppViewContext'
+import { useConsentStatus, assertDraftAllowed, assertRecordingAllowed, ConsentMissingError } from '../api/consentGate'
 import { getPatient } from '../api/patients'
 import { createDocument, listDocumentsByPatient } from '../api/documents'
 import { listSessionsByPatient } from '../api/sessions'
@@ -134,9 +135,10 @@ async function loadAllSessionNotes(patientId, docs = []) {
 export default function CreateClinicalDocumentScreen() {
   const { clinician } = useAuth()
   const {
-    selectedPatientId, selectedDocumentType, backToPatientWorkspace, openDocumentEdit,
+    selectedPatientId, selectedDocumentType, backToPatientWorkspace, openDocumentEdit, wizard,
     continuationAutoGenerate,
   } = useAppView()
+  const consent = useConsentStatus(selectedPatientId)
 
   const docType = selectedDocumentType || DOCUMENT_TYPE.INITIAL_ASSESSMENT
   const meta = DOC_META[docType] ?? DOC_META[DOCUMENT_TYPE.INITIAL_ASSESSMENT]
@@ -414,6 +416,7 @@ export default function CreateClinicalDocumentScreen() {
 
   async function handleGenerate() {
     if (!validate()) return
+    try { await assertDraftAllowed(selectedPatientId) } catch (err) { setFormError(err.message); return }
     setIsGenerating(true)
 
     // Gather EVERYTHING for this patient, ordered by date: session notes + previous reports
@@ -538,7 +541,7 @@ export default function CreateClinicalDocumentScreen() {
       openDocumentEdit(saved.id)
     } catch (err) {
       console.error('kai: save clinical document failed', err)
-      setSaveError(`שמירת המסמך נכשלה (${err?.message ?? 'שגיאה'}). נסי שוב.`)
+      setSaveError(err instanceof ConsentMissingError ? err.message : `שמירת המסמך נכשלה (${err?.message ?? 'שגיאה'}). נסי שוב.`)
     } finally {
       setIsSaving(false)
     }
@@ -547,6 +550,7 @@ export default function CreateClinicalDocumentScreen() {
   async function handleStartRecording() {
     setRecordError(null)
     try {
+      await assertRecordingAllowed(selectedPatientId)
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true })
       const mediaRecorder = new MediaRecorder(stream)
       audioChunksRef.current = []
@@ -569,7 +573,7 @@ export default function CreateClinicalDocumentScreen() {
       setIsRecording(true)
     } catch (err) {
       console.error('kai: mic failed', err)
-      setRecordError('לא ניתן לגשת למיקרופון. בדקי הרשאות בדפדפן.')
+      setRecordError(err instanceof ConsentMissingError ? err.message : 'לא ניתן לגשת למיקרופון. בדקי הרשאות בדפדפן.')
     }
   }
 
@@ -590,6 +594,7 @@ export default function CreateClinicalDocumentScreen() {
       setRecordError('הקובץ גדול מדי (מקסימום 25MB).')
       return
     }
+    try { await assertRecordingAllowed(selectedPatientId) } catch (err) { setRecordError(err.message); return }
     await transcribeAndAppend(file, file.name)
   }
 
@@ -628,6 +633,7 @@ export default function CreateClinicalDocumentScreen() {
   async function transcribeAndAppend(audio, filename) {
     setIsTranscribing(true)
     try {
+      await assertRecordingAllowed(selectedPatientId) // no recording / transcription without informed consent
       const formData = new FormData()
       formData.append('file', audio, filename)
       const { transcript } = await apiUpload('/transcribe', formData)
@@ -637,6 +643,7 @@ export default function CreateClinicalDocumentScreen() {
       }
     } catch (err) {
       console.error('kai: transcribe failed:', err.message, err)
+      if (err instanceof ConsentMissingError) { setRecordError(err.message); return }
       setRecordError(`התמלול נכשל: ${err.message}. הקלידי ידנית בשדה "${meta.notesLabel}" ולחצי לייצור הטיוטה.`)
     } finally {
       setIsTranscribing(false)
@@ -661,14 +668,16 @@ export default function CreateClinicalDocumentScreen() {
 
   return (
     <div className="space-y-6">
-      <button
-        type="button"
-        onClick={backToPatientWorkspace}
-        className="flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-700"
-      >
-        <ArrowRight className="h-4 w-4" aria-hidden="true" />
-        חזרה למטופל
-      </button>
+      {!wizard && (
+        <button
+          type="button"
+          onClick={backToPatientWorkspace}
+          className="flex items-center gap-2 rounded-xl bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-brand-700"
+        >
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+          חזרה למטופל
+        </button>
+      )}
 
       {isLoading ? (
         <div className="h-12 animate-pulse rounded-xl border border-slate-200 bg-slate-100" />
@@ -884,7 +893,7 @@ export default function CreateClinicalDocumentScreen() {
                 <button
                   type="button"
                   onClick={isRecording ? handleStopRecording : handleStartRecording}
-                  disabled={!isRecording && isAudioBusy}
+                  disabled={!isRecording && (isAudioBusy || consent.recordBlocked)}
                   className={`flex h-16 w-16 items-center justify-center rounded-full text-white shadow-md transition-all disabled:opacity-60 ${
                     isRecording
                       ? 'animate-pulse bg-red-600 hover:bg-red-700'
@@ -909,7 +918,7 @@ export default function CreateClinicalDocumentScreen() {
                 <button
                   type="button"
                   onClick={() => audioFileInputRef.current?.click()}
-                  disabled={isAudioBusy}
+                  disabled={isAudioBusy || consent.recordBlocked}
                   className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-60"
                 >
                   <Upload className="h-3.5 w-3.5" />
@@ -1003,7 +1012,7 @@ export default function CreateClinicalDocumentScreen() {
 
               {(() => {
                 const needsDescription = scanHint && !notesText.trim()
-                const buttonDisabled = isGenerating || isAudioBusy || needsDescription
+                const buttonDisabled = isGenerating || isAudioBusy || needsDescription || consent.draftBlocked
                 const buttonLabel = isGenerating
                   ? 'מייצרת טיוטה…'
                   : needsDescription
@@ -1112,6 +1121,12 @@ export default function CreateClinicalDocumentScreen() {
                 return <p className="text-xs text-brand-600">דגש: {audienceLabel}</p>
               })()}
             </div>
+          )}
+
+          {consent.recordReason && (
+            <p role="alert" data-testid="consent-block" className="rounded-lg border border-red-300 bg-red-50 px-3 py-2.5 text-sm font-semibold text-red-800">
+              {consent.recordReason} (הכפתורים חסומים עד להשלמת ההסכמה למעלה.)
+            </p>
           )}
 
           {saveError && (
