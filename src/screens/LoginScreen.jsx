@@ -10,7 +10,7 @@ function linkProblem() {
 }
 
 export default function LoginScreen() {
-  const { login, requestMagicLink, loginDemo, error } = useAuth()
+  const { login, requestMagicLink, error } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [showPassword, setShowPassword] = useState(false)
@@ -119,16 +119,7 @@ export default function LoginScreen() {
           </form>
         )}
 
-        <div className="mt-5 border-t border-slate-100 pt-5 text-center">
-          <p className="mb-3 text-xs text-slate-400">רוצה להתרשם קודם?</p>
-          <button
-            type="button"
-            onClick={loginDemo}
-            className="w-full rounded-lg border border-[#1E4D46] px-4 py-2 text-sm font-semibold text-[#1E4D46] transition-colors hover:bg-[#1E4D46] hover:text-white"
-          >
-            כניסה לדמו
-          </button>
-        </div>
+        {/* The demo entry is hidden: demo mode injected a fake user id into the real database (uuid errors, fake rows). */}
       </div>
     </div>
   )
